@@ -14,6 +14,8 @@ Update [ARCHITECTURE.md](ARCHITECTURE.md) whenever a project boundary changes.
 
 ## The gate
 
+Before running the local gate, start PostgreSQL 18 and export `SMOKESLASH_TEST_DATABASE_URL` as shown in the [adapter README](domains/workspaces/postgres/README.md). The tests require a disposable superuser connection.
+
 A moon workspace (moon is pinned in the root `package.json`) on Bun workspaces.
 `.moon/workspace.yml` lists the projects, `.moon/tasks/*.yml` holds shared inputs
 and the Vitest `test` task for projects tagged `ts`. Each project has a `moon.yml`.
@@ -24,6 +26,7 @@ toolchain, so moon never downloads Bun or runs `bun install`. Keep it that way (
 | Project | Path | What it is |
 | --- | --- | --- |
 | `workspaces-engine` | `domains/workspaces/engine` | Verified execution context |
+| `workspaces-postgres` | `domains/workspaces/postgres` | Bun SQL and Drizzle workspace store |
 | `workspaces-ui` | `domains/workspaces/ui` | Read-only React environment status |
 | `workspace-example` | `apps/workspace-example` | Shared notes example |
 | `greetings-engine` | `domains/greetings/engine` | greeting rules in TypeScript |

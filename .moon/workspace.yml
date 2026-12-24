@@ -9,6 +9,7 @@ $schema: "./cache/schemas/workspace.json"
 projects:
   workspace-example: "apps/workspace-example"
   workspaces-engine: "domains/workspaces/engine"
+  workspaces-postgres: "domains/workspaces/postgres"
   workspaces-ui: "domains/workspaces/ui"
   greetings-api: "domains/greetings/api"
   greetings-ui: "domains/greetings/ui"

@@ -6,6 +6,7 @@
     "packages": [
       "packages/*",
       "domains/*/engine",
+      "domains/*/postgres",
       "domains/*/api",
       "domains/*/ui",
       "apps/*"

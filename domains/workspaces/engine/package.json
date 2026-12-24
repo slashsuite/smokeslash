@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./store-contract": "./test/store-contract.ts",
     ".": {
       "compiled": "./dist/index.js",
       "default": "./src/index.ts"

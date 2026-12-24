@@ -12,6 +12,7 @@ for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) 
 | Path | What it is |
 | --- | --- |
 | `domains/workspaces/engine` | Verified execution context |
+| [`domains/workspaces/postgres`](domains/workspaces/postgres/README.md) | PostgreSQL workspace isolation |
 | `domains/workspaces/ui` | Read-only React environment status |
 | `apps/workspace-example` | Shared notes example |
 | `domains/greetings/engine` | greeting rules in TypeScript |
@@ -23,6 +24,8 @@ for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) 
 | `scripts` | the repo checks |
 
 ## Develop
+
+For tests, first [start PostgreSQL 18](domains/workspaces/postgres/README.md) and export `SMOKESLASH_TEST_DATABASE_URL`.
 
 ```bash
 bun install
