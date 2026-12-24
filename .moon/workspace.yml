@@ -1,0 +1,36 @@
+# Register each project explicitly. Domain projects use IDs such as greetings-engine.
+# The ts tag supplies the shared Vitest task from .moon/tasks/ts.yml.
+#
+# No toolchain is declared (no .moon/toolchains.yml): every task runs on the `system` toolchain, so
+# moon runs our bun commands as they are and never downloads Bun or runs `bun install`.
+# The cache lives in .moon/cache (gitignored); moon has no setting to move it.
+$schema: "./cache/schemas/workspace.json"
+
+projects:
+  greetings-api: "domains/greetings/api"
+  greetings-ui: "domains/greetings/ui"
+  web: "apps/web"
+  cli: "apps/cli"
+  greetings-engine: "domains/greetings/engine"
+  scripts: "scripts"
+
+vcs:
+  client: "git"
+  defaultBranch: "main"
+
+pipeline:
+  installDependencies: false
+
+telemetry: false
+
+# A shared moon remote cache (bazel-remote over HTTP) behind a bearer token. moon sends
+# `Authorization: Bearer $MOON_REMOTE_TOKEN`; unset or empty sends no header, the host answers 401,
+# and the run carries on with the local cache only. A read token downloads; only CI pushes to main
+# hold the write token. Outside CI moon never uploads.
+remote:
+  api: "http"
+  host: "https://moon-cache.madangryscientist.com"
+  auth:
+    token: "MOON_REMOTE_TOKEN"
+  cache:
+    localReadOnly: true

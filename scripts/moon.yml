@@ -1,0 +1,27 @@
+$schema: "../.moon/cache/schemas/project.json"
+
+tags: ["ts"]
+
+# The inherited test task is replaced by the one below (vitest.config.ts).
+workspace:
+  inheritedTasks:
+    exclude:
+      - "test"
+
+tasks:
+  typecheck:
+    command: "tsc -p scripts/tsconfig.json"
+    options:
+      runFromWorkspaceRoot: true
+  lint:
+    script: "oxlint --type-aware --deny-warnings scripts && bun scripts/check-slop.ts scripts && bun scripts/check-dependencies.ts"
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  test:
+    command: "bun --bun vitest run"
+    inputs:
+      - "**/*"
+      - "/gate.json"
+      - "/.github/workflows/audit.yml"
+      - "/.github/workflows/ci.yml"

@@ -1,0 +1,45 @@
+# SmokeSlash
+
+SmokeSlash, under the MIT License.
+
+> **Status: alpha.** Changing fast. Expect breaking changes between versions.
+
+## Layout
+
+Start a feature in its own directory under `domains/`. See the [project map](ARCHITECTURE.md)
+for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) for registration.
+
+| Path | What it is |
+| --- | --- |
+| `domains/greetings/engine` | greeting rules in TypeScript |
+| `apps/cli` | the `smokeslash` command (npm) |
+| `domains/greetings/api` | greeting request handler |
+| `domains/greetings/ui` | greeting page |
+| `apps/web` | the web app: TanStack Start on Cloudflare Workers |
+| `packages/` | shared utilities independent of apps and domains |
+| `scripts` | the repo checks |
+
+## Develop
+
+```bash
+bun install
+bun run smokeslash --version
+bun run smokeslash greet Ada
+bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build
+bun run test:e2e
+```
+
+## Visual check
+
+CI's `apps` job uploads the web app's PixelSlash shots (taken by the e2e) on every pull request,
+which gets a PixelSlash status, and on every push to `main`, which becomes the baseline. To turn it
+on, create a project on your PixelSlash server, issue its CI token, and add two repository secrets:
+`PIXELSLASH_SERVER` (the server's URL) and `PIXELSLASH_TOKEN` (the token). Until then the step
+skips with a notice and passes.
+
+See [`AGENTS.md`](AGENTS.md) for the full gate and [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to
+send a change. [`GLOSSARY.md`](GLOSSARY.md) defines the domain words.
+
+## Licence
+
+MIT, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

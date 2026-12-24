@@ -1,0 +1,17 @@
+{
+  "name": "@slashsuite/smokeslash-greetings-api",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@slashsuite/smokeslash-greetings": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  }
+}

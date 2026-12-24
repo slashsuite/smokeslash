@@ -1,0 +1,47 @@
+{
+  "name": "smokeslash-workspace",
+  "private": true,
+  "license": "MIT",
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "domains/*/engine",
+      "domains/*/api",
+      "domains/*/ui",
+      "apps/*"
+    ],
+    "catalog": {
+      "@types/bun": "1.4.5",
+      "vitest": "5.1.2"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "smokeslash": "bun apps/cli/src/index.ts",
+    "typecheck": "moon run --concurrency 3 :typecheck",
+    "lint": "moon run --concurrency 3 :lint && bun scripts/check-dashes.ts && knip",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "moon run --concurrency 3 :test",
+    "build": "moon run --concurrency 3 :build",
+    "test:e2e": "moon run --concurrency 3 :test-e2e",
+    "audit": "bun audit"
+  },
+  "devDependencies": {
+    "@moonrepo/cli": "2.6.9",
+    "@types/bun": "catalog:",
+    "knip": "6.55.0",
+    "oxc-parser": "0.161.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "7.0.2",
+    "vitest": "catalog:"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
+  },
+  "trustedDependencies": [
+    "@moonrepo/cli"
+  ]
+}

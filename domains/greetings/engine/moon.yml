@@ -1,0 +1,13 @@
+$schema: "../../../.moon/cache/schemas/project.json"
+
+tags: ["ts"]
+
+tasks:
+  typecheck:
+    command: "tsc -p domains/greetings/engine/tsconfig.json"
+    options:
+      runFromWorkspaceRoot: true
+  lint:
+    script: "oxlint --type-aware --deny-warnings domains/greetings/engine && bun scripts/check-slop.ts domains/greetings/engine"
+    options:
+      runFromWorkspaceRoot: true

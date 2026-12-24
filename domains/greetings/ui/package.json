@@ -1,0 +1,22 @@
+{
+  "name": "@slashsuite/smokeslash-greetings-ui",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "dependencies": {
+    "@slashsuite/smokeslash-greetings": "workspace:*",
+    "@slashsuite/ui-react": "^0.19.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "vitest": "catalog:"
+  }
+}

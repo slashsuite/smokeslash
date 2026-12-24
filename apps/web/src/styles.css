@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@import "@slashsuite/themes/catppuccin-mocha.css";
+/* Tailwind skips node_modules: scan the design system for the utilities its components use. */
+@source "../node_modules/@slashsuite/ui-react/dist";
+@source "../../../domains/*/ui/src";
+
+/*!
+ * Catppuccin Mocha palette © 2021 Catppuccin, MIT license (notice in
+ * @slashsuite/themes/NOTICE). Tailwind's build drops the credit comment from the
+ * theme file, so it is repeated here.
+ */

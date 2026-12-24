@@ -1,0 +1,13 @@
+node_modules/
+.moon/cache/
+
+# the npm package's build output
+apps/cli/dist/
+apps/cli/LICENSE
+apps/cli/NOTICE
+apps/cli/*.tgz
+
+# secrets
+*.pem
+.env
+.dev.vars

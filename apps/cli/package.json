@@ -1,0 +1,34 @@
+{
+  "name": "@slashsuite/smokeslash",
+  "version": "0.1.0",
+  "description": "The SmokeSlash command line.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/slashsuite/smokeslash.git",
+    "directory": "apps/cli"
+  },
+  "bin": {
+    "smokeslash": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "cp ../../LICENSE ../../NOTICE . && bun build src/index.ts --outfile dist/index.js --target bun"
+  },
+  "devDependencies": {
+    "@slashsuite/smokeslash-greetings": "workspace:*",
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  }
+}
