@@ -89,7 +89,7 @@ function Status({
             {visibleDetails && (
               <>
                 <Prose>
-                  <Text lines={1}>
+                  <Text lines={1} title={visibleDetails.name}>
                     <bdi>{visibleDetails.name}</bdi>
                   </Text>
                 </Prose>

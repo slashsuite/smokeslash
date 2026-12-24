@@ -16,7 +16,7 @@ import { createFileRoute, useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 
 export const Route = createFileRoute("/workspaces")({
-  validateSearch: (search) => ({ public: search["public"] === true }),
+  validateSearch: (search) => (search["public"] === true ? { public: true } : {}),
   component: Workspaces,
 });
 
