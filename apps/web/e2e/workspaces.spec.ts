@@ -37,6 +37,7 @@ test("keyboard selection expires inside the dialog and on the page", async ({ pa
   await page.clock.install();
   await page.goto("/workspaces");
   const selector = page.getByRole("combobox", { name: "Workspace" });
+  await expect(selector).toBeEnabled();
   await page.getByRole("button", { name: "Review inspection" }).press("Shift+Tab");
   await expect(selector).toBeFocused();
   await selector.press("ArrowDown");
@@ -80,9 +81,14 @@ test("a thirty-day rehearsal survives the browser timer limit", async ({ page })
   const warning = statuses(page).last();
   await page.getByRole("button", { name: "Review inspection" }).click();
   await page.getByRole("dialog").press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.clock.fastForward(2147483647);
   await expect(warning).toHaveAttribute("data-mode", "test");
   await page.clock.fastForward(2592000000 - 2147483647);
   await expect(warning).toHaveAttribute("data-mode", "unknown");
   await expect(warning).not.toHaveAttribute("data-delivery", "captured");
+  await page.getByRole("button", { name: "Review inspection" }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("status", { name: "Environment mode" }),
+  ).toHaveAttribute("data-mode", "unknown");
 });

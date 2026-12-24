@@ -88,9 +88,11 @@ function Status({
             </Prose>
             {visibleDetails && (
               <>
-                <Text lines={1}>
-                  <bdi>{visibleDetails.name}</bdi>
-                </Text>
+                <Prose>
+                  <Text lines={1}>
+                    <bdi>{visibleDetails.name}</bdi>
+                  </Text>
+                </Prose>
                 <Caption>{labels[visibleDetails.delivery]}</Caption>
               </>
             )}

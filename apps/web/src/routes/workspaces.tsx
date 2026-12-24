@@ -12,7 +12,7 @@ import {
   PublicEnvironmentMode,
   type Environment,
 } from "@slashsuite/smokeslash-workspaces-ui";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 
 export const Route = createFileRoute("/workspaces")({
@@ -29,6 +29,7 @@ const rehearsal = {
   delivery: "captured",
 } as const;
 function Workspaces() {
+  const hydrated = useHydrated();
   const { public: publicPage } = Route.useSearch();
   const [choice, choose] = useState("uat");
   const [opened, setOpened] = useState<number>();
@@ -48,6 +49,7 @@ function Workspaces() {
               state={state}
               menu={
                 <Select
+                  disabled={!hydrated}
                   aria-label="Workspace"
                   value={choice}
                   onChange={(event) => {
@@ -63,17 +65,13 @@ function Workspaces() {
                 />
               }
             />
-            <Button onClick={() => setOpened(Math.floor(performance.now()))}>
+            <Button disabled={!hydrated} onClick={() => setOpened(Math.floor(performance.now()))}>
               Review inspection
             </Button>
             {opened !== undefined && (
               <Dialog title="Inspection summary" onClose={() => setOpened(undefined)}>
                 <EnvironmentMode
-                  state={
-                    state.mode === "test" && state.kind === "smoke"
-                      ? { ...state, serverNow: opened - started }
-                      : state
-                  }
+                  state={state.mode === "test" ? { ...state, serverNow: opened - started } : state}
                 />
               </Dialog>
             )}

@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { AppShell } from "@slashsuite/ui-react";
 import { renderToString } from "react-dom/server";
 import { expect, test } from "vitest";
 import { EnvironmentMode, PublicEnvironmentMode, type PublicEnvironment } from "../src";
@@ -13,10 +13,10 @@ const uat = {
 const smoke = { ...uat, kind: "smoke", expiresAt: 11 } as const;
 function render(state: unknown) {
   // @ts-expect-error Exercise malformed data from untyped hosts.
-  return renderToString(createElement(EnvironmentMode, { state }));
+  return renderToString(<EnvironmentMode state={state} />);
 }
 function external(state: PublicEnvironment) {
-  return renderToString(createElement(PublicEnvironmentMode, { state }));
+  return renderToString(<PublicEnvironmentMode state={state} />);
 }
 test("only explicit live shows Live", () => {
   expect(render({ mode: "live" })).toContain('data-mode="live"');
@@ -80,4 +80,13 @@ test("public output strips details even from a wider object and checks deadlines
     expect(html).not.toMatch(/Pier|private-id|delivery|captured/);
     expect(external({ ...state, expiresAt: 10 })).toContain('data-mode="unknown"');
   }
+});
+
+test("name stays at body size in a compact host", () => {
+  const html = renderToString(
+    <AppShell density="compact">
+      <EnvironmentMode state={uat} />
+    </AppShell>,
+  );
+  expect(html).not.toMatch(/text-sm\/5[^>]*><bdi>/);
 });
