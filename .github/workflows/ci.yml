@@ -31,6 +31,13 @@ concurrency:
 
 jobs:
   gate:
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15
     environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'moon-cache-write' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -60,7 +67,9 @@ jobs:
       - run: bun run format:check
         env: *moon-remote-token
       - run: bun run test
-        env: *moon-remote-token
+        env:
+          MOON_REMOTE_TOKEN: ${{ github.event_name == 'push' && secrets.MOON_CACHE_WRITE_TOKEN || secrets.MOON_CACHE_READ_TOKEN }}
+          SMOKESLASH_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
       - run: bun run build
         env: *moon-remote-token
       - run: bun run test:workspaces

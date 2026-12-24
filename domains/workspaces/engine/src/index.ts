@@ -284,3 +284,9 @@ function receiver(
     }
   };
 }
+
+export function assertIssued(context: Context): number {
+  const deadline = issuedContexts.get(context);
+  requireValid(deadline !== undefined, "unverified context");
+  return deadline;
+}
