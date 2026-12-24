@@ -7,6 +7,7 @@ parts a feature needs. The first example is `domains/greetings/`.
 ## Workspaces
 
 - `workspace-example` in `apps/workspace-example` uses `workspaces-engine` in `domains/workspaces/engine` for shared notes. The engine depends only on Web APIs.
+- `web` uses `workspaces-ui` in `domains/workspaces/ui` for the /workspaces sample. The UI takes plain state and depends on React and UISlash, with no engine or server imports.
 
 ## Greetings
 

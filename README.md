@@ -12,6 +12,7 @@ for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) 
 | Path | What it is |
 | --- | --- |
 | `domains/workspaces/engine` | Verified execution context |
+| `domains/workspaces/ui` | Read-only React environment status |
 | `apps/workspace-example` | Shared notes example |
 | `domains/greetings/engine` | greeting rules in TypeScript |
 | `apps/cli` | the `smokeslash` command (npm) |
