@@ -23,6 +23,8 @@ toolchain, so moon never downloads Bun or runs `bun install`. Keep it that way (
 
 | Project | Path | What it is |
 | --- | --- | --- |
+| `workspaces-engine` | `domains/workspaces/engine` | Verified execution context |
+| `workspace-example` | `apps/workspace-example` | Shared notes example |
 | `greetings-engine` | `domains/greetings/engine` | greeting rules in TypeScript |
 | `cli` | `apps/cli` | the `smokeslash` bin: argv, stdout and exit codes, calls greetings-engine |
 | `greetings-api` | `domains/greetings/api` | greeting request handler |
@@ -41,6 +43,7 @@ bun run lint                      # moon run :lint, then check-dashes, then knip
 bun run format:check              # oxfmt --check (`bun run format` fixes)
 bun run test                      # moon run :test
 bun run build                     # moon run :build
+bun run test:workspaces
 ```
 
 Run `bun run audit` to check npm advisories locally. The separate `audit.yml` workflow runs daily

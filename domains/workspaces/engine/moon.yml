@@ -1,0 +1,21 @@
+$schema: "../../../.moon/cache/schemas/project.json"
+
+tags: ["ts"]
+
+tasks:
+  typecheck:
+    script: "tsc -p domains/workspaces/engine --noEmit && tsc -p domains/workspaces/engine/tsconfig.test.json"
+    options:
+      runFromWorkspaceRoot: true
+  lint:
+    script: "oxlint --type-aware --deny-warnings domains/workspaces/engine && bun scripts/check-slop.ts domains/workspaces/engine"
+    options:
+      runFromWorkspaceRoot: true
+  build:
+    command: "tsc -p tsconfig.json"
+    outputs: ["dist"]
+  contract:
+    deps: ["build"]
+    script: "export COMPILED=1 && node ../../../node_modules/vitest/vitest.mjs run && bun --bun vitest run"
+    options:
+      cache: false

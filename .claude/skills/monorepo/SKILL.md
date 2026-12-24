@@ -32,6 +32,7 @@ bun run lint
 bun run format:check
 bun run test
 bun run build
+bun run test:workspaces
 ```
 
 ## Add a domain

@@ -25,7 +25,8 @@
     "test": "moon run --concurrency 3 :test",
     "build": "moon run --concurrency 3 :build",
     "test:e2e": "moon run --concurrency 3 :test-e2e",
-    "audit": "bun audit"
+    "audit": "bun audit",
+    "test:workspaces": "moon run workspace-example:contract"
   },
   "devDependencies": {
     "@moonrepo/cli": "2.6.9",

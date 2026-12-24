@@ -11,3 +11,4 @@ apps/cli/*.tgz
 *.pem
 .env
 .dev.vars
+domains/workspaces/engine/dist/
