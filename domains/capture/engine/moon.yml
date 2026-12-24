@@ -1,0 +1,28 @@
+$schema: "../../../.moon/cache/schemas/project.json"
+
+tags: ["ts"]
+dependsOn: ["workspaces-engine"]
+
+tasks:
+  typecheck:
+    inputs:
+      [
+        "**/*",
+        "/domains/workspaces/engine/src/**/*",
+        "/domains/workspaces/engine/package.json",
+        "!node_modules/**",
+      ]
+    command: "tsc -p domains/capture/engine/tsconfig.json"
+    options:
+      runFromWorkspaceRoot: true
+  lint:
+    inputs:
+      [
+        "**/*",
+        "/domains/workspaces/engine/src/**/*",
+        "/domains/workspaces/engine/package.json",
+        "!node_modules/**",
+      ]
+    script: "oxlint --type-aware --deny-warnings domains/capture/engine && bun scripts/check-slop.ts domains/capture/engine"
+    options:
+      runFromWorkspaceRoot: true

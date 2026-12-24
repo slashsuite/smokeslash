@@ -11,6 +11,7 @@ for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) 
 
 | Path | What it is |
 | --- | --- |
+| [`domains/capture/engine`](domains/capture/engine/README.md) | Signed non-live request capture |
 | `domains/workspaces/engine` | Verified execution context |
 | [`domains/workspaces/postgres`](domains/workspaces/postgres/README.md) | PostgreSQL workspace isolation |
 | `domains/workspaces/ui` | Read-only React environment status |
