@@ -39,6 +39,18 @@ function find(entries: readonly Entry[], id: string) {
   if (!entry) throw new Error("missing capture");
   return entry;
 }
+function pendingFault(
+  entries: readonly Entry[],
+  matching: readonly Capture[],
+  base: Pick<Capture, "provider" | "operation">,
+) {
+  const consumed = new Set(matching.map((e) => e.fault));
+  return entries
+    .filter((e) => e.type === "fault")
+    .find(
+      (e) => e.provider === base.provider && e.operation === base.operation && !consumed.has(e.id),
+    );
+}
 function decide(
   entries: readonly Entry[],
   provider: Provider,
@@ -49,7 +61,7 @@ function decide(
   const matching = history.filter((e) => e.operation === base.operation);
   const attempts = matching.filter((e) =>
     request.idempotencyKey === undefined
-      ? e.requestId === base.requestId
+      ? e.idempotencyKey === undefined && e.requestId === base.requestId
       : e.idempotencyKey === request.idempotencyKey,
   );
   const prior =
@@ -57,26 +69,19 @@ function decide(
       ? undefined
       : attempts.find((e) => e.outcome === "accepted" || e.outcome === "timeout");
   const row = { ...base, attempt: attempts.length + 1, links: [] };
+  const fault = pendingFault(entries, matching, base);
+  const attempt = fault ? { ...row, fault: fault.id } : row;
+  if (fault?.kind === "refuse")
+    return { ...attempt, outcome: "refused", response: provider.refusal };
   if (prior) {
     if (prior.digest !== base.digest)
       return {
-        ...row,
+        ...attempt,
         outcome: "refused",
         response: { status: 409, body: { error: "key conflict" } },
       };
-    return { ...row, outcome: "duplicate", response: prior.response };
+    return { ...attempt, outcome: fault ? "timeout" : "duplicate", response: prior.response };
   }
-  const consumed = new Set(matching.map((e) => e.fault));
-  const fault = entries.find(
-    (e) =>
-      e.type === "fault" &&
-      e.provider === base.provider &&
-      e.operation === base.operation &&
-      !consumed.has(e.id),
-  );
-  const attempt = fault ? { ...row, fault: fault.id } : row;
-  if (fault?.type === "fault" && fault.kind === "refuse")
-    return { ...attempt, outcome: "refused", response: provider.refusal };
   const result = provider.handle(base.operation, request, history.map(visible), base.at);
   if (!result.accepted) return { ...attempt, outcome: "refused", response: result.response };
   return {

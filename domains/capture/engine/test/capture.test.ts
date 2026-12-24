@@ -11,7 +11,7 @@ const target: Target = {
   scope: { kind: "smoke", workspaceId: "box", runId: "run" },
 };
 const fault = { ...route, kind: "refuse" } as const;
-const url = "https://example.invalid/token";
+const url = "https://example.invalid/o'brien?token=private";
 async function setup(now = () => 1) {
   const spaces = new MemoryStore(now);
   const store = new MemoryCaptureStore(spaces, now);
@@ -91,7 +91,7 @@ storeContract(setup);
 
 it("lists redacted metadata and reveals individual originals", async () => {
   const { api, c, sign, workspaces, request } = await setup();
-  const { captureId } = await api.accept(await sign("visit " + url, "key"));
+  const { captureId } = await api.accept(await sign("visit (" + url + ").", "key"));
   const rows = await api.list(c, { ...route, requestId: "request", idempotencyKey: "key" });
   expect(rows).toMatchObject([
     {
@@ -104,7 +104,7 @@ it("lists redacted metadata and reveals individual originals", async () => {
       outcome: "accepted",
       message: {
         recipients: ["test@example.invalid"],
-        content: "visit [link:0]",
+        content: "visit ([link:0]).",
         template: { variables: ["[link:1]"] },
         attachments: [{ name: "example.txt", size: 0, mediaType: "text/plain" }],
       },
@@ -269,4 +269,13 @@ it("expires captures and faults together", async () => {
   expect(await api.list(c)).toEqual([]);
   expect(store.purge(1)).toBe(1);
   expect(store.purge(2)).toBe(1);
+});
+
+it("consumes a queued refusal on a keyed retry and counts unkeyed attempts separately", async () => {
+  const { api, c, sign } = await setup();
+  await api.accept(await sign(url, "k"));
+  await api.inject(c, fault);
+  expect(await api.accept(await sign(url, "k"))).toMatchObject({ response: { status: 503 } });
+  expect(await api.accept(await sign())).toMatchObject({ response: { status: 201 } });
+  expect((await api.list(c)).at(-1)?.attempt).toBe(1);
 });

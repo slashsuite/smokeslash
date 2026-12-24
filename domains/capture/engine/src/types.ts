@@ -79,10 +79,7 @@ export interface CaptureService {
     filter?: { provider?: string; operation?: string; requestId?: string; idempotencyKey?: string },
   ): Promise<readonly Capture[]>;
   reveal(c: Context, captureId: string, link: number): Promise<string>;
-  inject(
-    c: Context,
-    fault: { provider: string; operation: string; kind: "refuse" | "timeout" },
-  ): Promise<void>;
+  inject(c: Context, fault: Fault): Promise<void>;
   callback(c: Context, captureId: string, event: string): Promise<unknown>;
 }
 export type Reply =
