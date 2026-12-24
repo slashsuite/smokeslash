@@ -18,7 +18,8 @@ Use `{ mode: "unknown" }` when verification fails. Test snapshots contain
 delivery check. Use the workspace deadline for `expiresAt`, never the context
 expiry. Timestamps are integer milliseconds since the Unix epoch. Only UAT
 may omit the deadline. The countdown starts at hydration. Supply a fresh
-snapshot for a later mount, including inside a dialog. Place the same component
+snapshot on every workspace selection and later mount, including inside a dialog.
+Reusing an old serverNow would restart the countdown. Place the same component
 inside each modal so the warning remains accessible.
 
 For public pages, construct a separate `PublicEnvironment` on the server before
