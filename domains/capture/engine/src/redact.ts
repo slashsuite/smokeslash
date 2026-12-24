@@ -22,7 +22,7 @@ export function redact({ recipients, content, template, attachments, resource }:
   function clean(value: string) {
     return value.replace(
       // Consume ordinary words too, so a long non-URL never rescans each suffix.
-      /[a-zA-Z][a-zA-Z0-9+.-]*(:\/\/[^\s<>"]+)?/g,
+      /[a-zA-Z][a-zA-Z0-9+.-]*(:\/\/(?:(?!\]\()[^\s<>"])+)?/g,
       (url: string, tail: string | undefined, offset: number) => {
         if (!tail) return url;
         const end = linkEnd(url, tail, value[offset - 1] === "'");

@@ -279,3 +279,11 @@ it("consumes a queued refusal on a keyed retry and counts unkeyed attempts separ
   expect(await api.accept(await sign())).toMatchObject({ response: { status: 201 } });
   expect((await api.list(c)).at(-1)?.attempt).toBe(1);
 });
+
+it("redacts a Markdown label and its destination separately", async () => {
+  const { api, c, sign } = await setup();
+  const { captureId } = await api.accept(await sign("[https://a.invalid/c](https://[::1]/x)"));
+  expect((await api.list(c))[0]?.message?.content).toBe("[[link:0]]([link:1])");
+  expect(await api.reveal(c, captureId, 0)).toBe("https://a.invalid/c");
+  expect(await api.reveal(c, captureId, 1)).toBe("https://[::1]/x");
+});
