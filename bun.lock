@@ -67,6 +67,17 @@
         "@types/bun": "catalog:",
       },
     },
+    "domains/capture/engine": {
+      "name": "@slashsuite/smokeslash-capture",
+      "version": "0.0.0",
+      "dependencies": {
+        "@slashsuite/smokeslash-workspaces": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "domains/greetings/api": {
       "name": "@slashsuite/smokeslash-greetings-api",
       "version": "0.0.0",
@@ -604,6 +615,8 @@
     "@slashsuite/pixelslash-playwright": ["@slashsuite/pixelslash-playwright@0.1.0", "", { "peerDependencies": { "@playwright/test": ">=1.40.0" } }, "sha512-s/Mud3nHDyszEsw8oT9ayygtH/MJ2+QCqyWhDtdqwm3xWW8Fq9478kzbFxAGaYF4W9Q2aNgccaX79w1dXoECrQ=="],
 
     "@slashsuite/smokeslash": ["@slashsuite/smokeslash@workspace:apps/cli"],
+
+    "@slashsuite/smokeslash-capture": ["@slashsuite/smokeslash-capture@workspace:domains/capture/engine"],
 
     "@slashsuite/smokeslash-greetings": ["@slashsuite/smokeslash-greetings@workspace:domains/greetings/engine"],
 

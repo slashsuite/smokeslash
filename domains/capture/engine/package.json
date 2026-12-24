@@ -1,0 +1,18 @@
+{
+  "name": "@slashsuite/smokeslash-capture",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./store-contract": "./test/store-contract.ts"
+  },
+  "dependencies": {
+    "@slashsuite/smokeslash-workspaces": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  }
+}

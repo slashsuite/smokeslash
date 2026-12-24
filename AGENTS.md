@@ -25,6 +25,7 @@ toolchain, so moon never downloads Bun or runs `bun install`. Keep it that way (
 
 | Project | Path | What it is |
 | --- | --- | --- |
+| `capture-engine` | `domains/capture/engine` | Signed non-live request capture |
 | `workspaces-engine` | `domains/workspaces/engine` | Verified execution context |
 | `workspaces-postgres` | `domains/workspaces/postgres` | Bun SQL and Drizzle workspace store |
 | `workspaces-ui` | `domains/workspaces/ui` | Read-only React environment status |

@@ -6,6 +6,7 @@ parts a feature needs. The first example is `domains/greetings/`.
 
 ## Workspaces
 
+- `capture-engine` in `domains/capture/engine` uses `workspaces-engine` for signed non-live intake and inspection. Providers run in process. See [decision 0004](docs/decisions/0004-capture.md).
 - `workspace-example` in `apps/workspace-example` uses `workspaces-engine` in `domains/workspaces/engine` for shared notes. The engine depends only on Web APIs.
 - `workspaces-postgres` in `domains/workspaces/postgres` implements the engine store with Drizzle and Bun SQL. Hosts supply record callbacks and own migrations. See [decision 0003](docs/decisions/0003-postgres.md).
 - `web` uses `workspaces-ui` in `domains/workspaces/ui` for the /workspaces sample. The UI takes plain state and depends on React and UISlash, with no engine or server imports.
