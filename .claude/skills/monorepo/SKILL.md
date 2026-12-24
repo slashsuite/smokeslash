@@ -8,12 +8,14 @@ description: Use when adding a workspace project, running checks, or changing mo
 ## Find and run a task
 
 From the repository root, run `bun install --frozen-lockfile` on a fresh checkout.
+The full gate also needs the Node version in `.node-version`.
 Use `bunx moon query projects --affected` as a starting point for local edits.
 A clean checkout can return no projects, and consumers of a changed library can
 be missing. Use [ARCHITECTURE.md](../../../ARCHITECTURE.md) as the project map
 and search workspace `package.json` files for the changed package's name to find
 consumers. For each changed project and its consumers, run `typecheck`, `lint`,
 `test` and `build` wherever those tasks are defined.
+For a change to `workspaces-engine` or its consumers, also run `bunx moon run workspace-example:contract`.
 
 Look up the project ID in `.moon/workspace.yml`, then read its `moon.yml` and the matching files in
 `.moon/tasks/`. Run `bunx moon run <project>:<task>`, for example
@@ -34,6 +36,9 @@ bun run test
 bun run build
 bun run test:workspaces
 ```
+
+`test:workspaces` runs `workspace-example:contract`, the contract check for the workspaces domain.
+It does not repeat `bun run test`.
 
 ## Add a domain
 
