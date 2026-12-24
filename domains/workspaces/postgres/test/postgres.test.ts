@@ -92,9 +92,8 @@ const request = {
 const uat = { ...request, scope: { kind: "uat", workspaceId: "a" } } as const;
 const smoke = { ...request, scope: { kind: "smoke", workspaceId: "a", runId: "b" } } as const;
 const live = { ...request, scope: { kind: "live" } } as const;
-async function fixture(db = pool, callbacks = records, now = Date.now) {
-  const store = postgresStore({ db, admin, records: callbacks });
-  const api = service({
+function makeService(store: ReturnType<typeof postgresStore>, now: () => number) {
+  return service({
     application: "books",
     name: "api",
     now,
@@ -107,13 +106,17 @@ async function fixture(db = pool, callbacks = records, now = Date.now) {
       },
     },
   });
+}
+async function fixture(db = pool, callbacks = records) {
+  const store = postgresStore({ db, admin, records: callbacks });
+  const api = makeService(store, Date.now);
   await store.create(uat);
-  await store.create(smoke, now() + 60000);
+  await store.create(smoke, Date.now() + 60000);
   await Promise.all([uat, smoke].map(async (t) => store.membership(t, t.actor, true)));
   const contexts = await Promise.all(
     [live, { ...live, tenant: "west" }, uat, smoke].map(api.enter),
   );
-  return { store, contexts, c: await api.enter(uat) };
+  return { api, store, contexts, c: await api.enter(uat) };
 }
 function isolated(rows: readonly string[], expected: string) {
   expect(rows).toEqual([expected]);
@@ -217,14 +220,7 @@ test("close waits for the writer and fences later work", async () => {
   await entered.promise;
   const closing = store.close(uat);
   try {
-    await expect
-      .poll(async () => {
-        const waiting = await owner<
-          { pid: number }[]
-        >`select pid from pg_stat_activity where usename=${manager} and cardinality(pg_blocking_pids(pid))>0`;
-        return waiting.length;
-      })
-      .toBe(1);
+    await blocked(manager);
   } finally {
     resume.resolve();
   }
@@ -260,19 +256,7 @@ test("expiry during a callback rolls back live and smoke writes and persists laz
       },
     },
   });
-  const api = service({
-    application: "books",
-    name: "api",
-    now,
-    store,
-    replay: new MemoryStore(),
-    identity: { authorize: () => [] },
-    keys: {
-      key: () => {
-        throw new Error("unused");
-      },
-    },
-  });
+  const api = makeService(store, now);
   const c = await api.enter(live);
   await expect(store.write(c, "late", time + 100)).rejects.toThrow("expired attempt");
   await store.create(smoke, time + 100);
@@ -283,4 +267,37 @@ test("expiry during a callback rolls back live and smoke writes and persists laz
   expect(row?.state).toBe("expired");
   expect(await owner`select * from notes`).toHaveLength(0);
   await expect(store.list(c)).rejects.toThrow("expired attempt");
+});
+async function blocked(role: string) {
+  await expect
+    .poll(async () => {
+      const waiting = await owner<
+        { pid: number }[]
+      >`select pid from pg_stat_activity where usename=${role} and cardinality(pg_blocking_pids(pid))>0`;
+      return waiting.length;
+    })
+    .toBe(1);
+}
+test("a waiting writer sees revocation even with a repeatable read default", async () => {
+  const { store, c } = await fixture(single);
+  await single.$client`set default_transaction_isolation='repeatable read'`;
+  try {
+    let writing: Promise<void> | undefined;
+    await admin.transaction(async (tx) => {
+      await tx.execute(sql`select boundary from smokeslash_workspace for update`);
+      await tx.execute(sql`delete from smokeslash_member`);
+      writing = Promise.resolve(store.write(c, "late", c.expires));
+      await blocked(app);
+    });
+    await expect(writing).rejects.toThrow("membership");
+  } finally {
+    await single.$client`reset default_transaction_isolation`;
+  }
+});
+test("rejects tenant ids that cannot round-trip through PostgreSQL text", async () => {
+  const { api } = await fixture();
+  const a = await api.enter({ ...live, tenant: "\ud800" });
+  const b = await api.enter({ ...live, tenant: "\ud801" });
+  await expect(api.write(a, "private")).rejects.toThrow("invalid id");
+  await expect(api.list(b)).rejects.toThrow("invalid id");
 });

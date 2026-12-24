@@ -28,7 +28,7 @@ Implement these callbacks using only the supplied transaction. Await all queries
 - `select(tx, context)` returns strings in the order the application needs.
 - `remove(tx, target, limit)` deletes at most the requested batch (1 through 1000), returning `{ deleted, done }`. Check for remaining records across all protected tables before returning true. That marks a permanent tombstone.
 
-See [the fixture](test/postgres.test.ts) for runnable callbacks. Use READ COMMITTED. Reads and writes lock a non-live workspace FOR SHARE before reading membership in a second statement. Lifecycle changes take FOR UPDATE. Time checks surround the callback. Missing context cannot see rows. Verified live explicitly sets scope_kind to live.
+See [the fixture](test/postgres.test.ts) for runnable callbacks. The adapter explicitly selects READ COMMITTED. Reads and writes lock a non-live workspace FOR SHARE before reading membership in a second statement. Lifecycle changes take FOR UPDATE. Time checks surround the callback. Missing context cannot see rows. Verified live explicitly sets scope_kind to live.
 
 ## Roles and trust
 
@@ -47,7 +47,7 @@ The unused lock_token permits FOR SHARE. Keep admin access inside trusted lifecy
 
 ## Add a protected table
 
-Inventory tables first. Explicitly exempt only audited shared references such as a read-only ISO currency catalog with no tenant or workspace data. For each other table, pause writers or dual-write during migration. Reuse existing application and tenant columns where present. For a table without them:
+Inventory tables first. Explicitly exempt only audited shared references such as a read-only ISO currency catalog with no tenant or workspace data. For each other table, pause writers or dual-write during migration. Scope identifiers must be well-formed Unicode without NUL. All five columns must be text with deterministic equality. Reuse compatible application and tenant columns. For UUID tenants, retain the original key and enforce a matching canonical text representation with a host constraint. For a table without them:
 
 ```sql
 ALTER TABLE notes ADD COLUMN application text, ADD COLUMN tenant text,
@@ -81,4 +81,4 @@ Audit old global uniqueness and foreign keys separately. Constraint checks can d
 
 ## Reports
 
-Use `CREATE VIEW note_counts WITH (security_invoker=true) AS SELECT count(*) FROM notes` and grant readers scoped access to underlying tables. Aggregate inside the verified transaction. Protect materialized results separately. Replication, exports, warehouses and BI caches can outlive or bypass source policies. Carry all five columns through joins, grouping, storage and cache keys, enforce equivalent access at each destination, and publish business metrics only from verified live data. Test each reader with mixed synthetic data.
+Use `CREATE VIEW note_counts WITH (security_invoker=true) AS SELECT count(*) FROM notes` and grant readers scoped access to underlying tables. Run aggregates inside the select callback on the supplied transaction and serialize the result as strings. The adapter keeps its transaction helper internal. Protect materialized results separately. Replication, exports, warehouses and BI caches can outlive or bypass source policies. Carry all five columns through joins, grouping, storage and cache keys, enforce equivalent access at each destination, and publish business metrics only from verified live data. Test each reader with mixed synthetic data.

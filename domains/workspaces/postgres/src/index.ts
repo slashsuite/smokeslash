@@ -22,7 +22,8 @@ type Options = {
   };
 };
 function id(value: string) {
-  if (typeof value !== "string" || !value.trim()) throw new Error("invalid id");
+  if (typeof value !== "string" || !value.trim() || !value.isWellFormed() || value.includes("\0"))
+    throw new Error("invalid id");
   return value;
 }
 function values({ application, tenant, scope }: Target | RequestContext) {
@@ -70,6 +71,7 @@ async function lock(tx: Tx, key: string, exclusive: boolean) {
 function open(state: string) {
   if (state !== "open") throw new Error("inactive workspace");
 }
+const isolation = { isolationLevel: "read committed" } as const;
 function lifecycle({ admin, now }: Options) {
   const clock = () =>
     now ? sql`${now()}::bigint` : sql`extract(epoch from clock_timestamp())*1000`;
@@ -98,9 +100,9 @@ function lifecycle({ admin, now }: Options) {
       }
 
       return { expired: false as const, value: await fn(tx, state) };
-    });
+    }, isolation);
     if (result.expired)
-      return admin.transaction(async (tx) => fn(tx, (await lock(tx, key, true)).state));
+      return admin.transaction(async (tx) => fn(tx, (await lock(tx, key, true)).state), isolation);
     return result.value;
   }
   return { clock, checkTime, manage };
@@ -130,7 +132,7 @@ function scoped(options: Options) {
           deadline = row.deadline;
           await checkTime(tx, key, deadline);
           const [member] = await tx.execute<{ generation: string }>(
-            sql`select generation from smokeslash_member where boundary=${key} and actor=${r.actor}`,
+            sql`select generation from smokeslash_member where boundary=${key} and actor=${id(r.actor)}`,
           );
           if (!member) throw new Error("membership required");
           generation = Number(member.generation);
@@ -138,7 +140,7 @@ function scoped(options: Options) {
         if (c && generation !== c.generation) throw new Error("generation changed");
         const check = () => checkTime(tx, key, deadline, { c, validUntil: until });
         return fn(tx, generation, check);
-      });
+      }, isolation);
     } catch (e) {
       if (e instanceof Due) await manage(e.key, async () => {});
       throw e;
