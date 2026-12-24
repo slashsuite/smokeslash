@@ -24,6 +24,7 @@ toolchain, so moon never downloads Bun or runs `bun install`. Keep it that way (
 | Project | Path | What it is |
 | --- | --- | --- |
 | `workspaces-engine` | `domains/workspaces/engine` | Verified execution context |
+| `workspaces-ui` | `domains/workspaces/ui` | Read-only React environment status |
 | `workspace-example` | `apps/workspace-example` | Shared notes example |
 | `greetings-engine` | `domains/greetings/engine` | greeting rules in TypeScript |
 | `cli` | `apps/cli` | the `smokeslash` bin: argv, stdout and exit codes, calls greetings-engine |

@@ -1,0 +1,83 @@
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { expect, test } from "vitest";
+import { EnvironmentMode, PublicEnvironmentMode, type PublicEnvironment } from "../src";
+
+const uat = {
+  mode: "test",
+  kind: "uat",
+  serverNow: 10,
+  name: "<Pier>",
+  delivery: "captured",
+} as const;
+const smoke = { ...uat, kind: "smoke", expiresAt: 11 } as const;
+function render(state: unknown) {
+  // @ts-expect-error Exercise malformed data from untyped hosts.
+  return renderToString(createElement(EnvironmentMode, { state }));
+}
+function external(state: PublicEnvironment) {
+  return renderToString(createElement(PublicEnvironmentMode, { state }));
+}
+test("only explicit live shows Live", () => {
+  expect(render({ mode: "live" })).toContain('data-mode="live"');
+  expect(external({ mode: "live" })).toContain(">Live<");
+});
+test("one named status escapes names and exposes Bombadil markers", () => {
+  const html = render(uat);
+  expect(html.match(/role="status"/g)).toHaveLength(1);
+  for (const value of [
+    'aria-label="Environment mode"',
+    'data-testid="environment-mode"',
+    'data-mode="test"',
+    'data-kind="uat"',
+    'data-delivery="captured"',
+    "TEST MODE · UAT",
+    "&lt;Pier&gt;",
+  ])
+    expect(html).toContain(value);
+  expect(render(smoke)).toContain("TEST MODE · SMOKE");
+});
+test.each([
+  ["captured", "Messages captured"],
+  ["real", "Real delivery"],
+  ["unverified", "Delivery not verified"],
+] as const)("delivery %s is independent", (delivery, label) => {
+  const html = render({ ...smoke, delivery });
+  expect(html).toContain(label);
+  expect(html.includes("Messages captured")).toBe(delivery === "captured");
+});
+test("invalid or stale snapshots fail closed", () => {
+  for (const state of [
+    undefined,
+    null,
+    {},
+    { mode: "unknown" },
+    { mode: "LIVE" },
+    { ...uat, kind: "demo" },
+    { ...uat, name: " " },
+    { ...uat, name: 42 },
+    { ...uat, delivery: "constructor" },
+    { ...uat, delivery: undefined },
+    { ...uat, serverNow: undefined },
+    { ...uat, serverNow: NaN },
+    { ...uat, expiresAt: null },
+    { ...smoke, expiresAt: undefined },
+    { ...smoke, expiresAt: 10 },
+    { ...smoke, expiresAt: 9 },
+    { ...smoke, expiresAt: Infinity },
+    { ...smoke, expiresAt: "11" },
+  ]) {
+    const html = render(state);
+    expect(html).toContain('data-mode="unknown"');
+    expect(html).not.toMatch(/Live|data-kind|data-delivery|captured|Pier/);
+  }
+});
+test("public output strips details even from a wider object and checks deadlines", () => {
+  for (const state of [uat, smoke]) {
+    const wider = { ...state, id: "private-id" };
+    const html = external(wider);
+    expect(html).toContain("TEST MODE");
+    expect(html).not.toMatch(/Pier|private-id|delivery|captured/);
+    expect(external({ ...state, expiresAt: 10 })).toContain('data-mode="unknown"');
+  }
+});

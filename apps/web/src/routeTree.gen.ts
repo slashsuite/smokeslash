@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as ApiGreetingsRouteImport } from './routes/api.greetings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspacesRoute = WorkspacesRouteImport.update({
+  id: '/workspaces',
+  path: '/workspaces',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiGreetingsRoute = ApiGreetingsRouteImport.update({
@@ -25,27 +31,31 @@ const ApiGreetingsRoute = ApiGreetingsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/workspaces': typeof WorkspacesRoute
   '/api/greetings': typeof ApiGreetingsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/workspaces': typeof WorkspacesRoute
   '/api/greetings': typeof ApiGreetingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/workspaces': typeof WorkspacesRoute
   '/api/greetings': typeof ApiGreetingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/greetings'
+  fullPaths: '/' | '/workspaces' | '/api/greetings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/greetings'
-  id: '__root__' | '/' | '/api/greetings'
+  to: '/' | '/workspaces' | '/api/greetings'
+  id: '__root__' | '/' | '/workspaces' | '/api/greetings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  WorkspacesRoute: typeof WorkspacesRoute
   ApiGreetingsRoute: typeof ApiGreetingsRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workspaces': {
+      id: '/workspaces'
+      path: '/workspaces'
+      fullPath: '/workspaces'
+      preLoaderRoute: typeof WorkspacesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/greetings': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  WorkspacesRoute: WorkspacesRoute,
   ApiGreetingsRoute: ApiGreetingsRoute,
 }
 export const routeTree = rootRouteImport

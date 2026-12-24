@@ -33,6 +33,7 @@
       "dependencies": {
         "@slashsuite/smokeslash-greetings-api": "workspace:*",
         "@slashsuite/smokeslash-greetings-ui": "workspace:*",
+        "@slashsuite/smokeslash-workspaces-ui": "workspace:*",
         "@slashsuite/themes": "^0.8.0",
         "@slashsuite/ui-react": "^0.19.2",
         "@tailwindcss/vite": "^4.3.5",
@@ -44,6 +45,7 @@
         "wrangler": "^4.173.1",
       },
       "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
         "@cloudflare/vite-plugin": "^1.72.0",
         "@playwright/test": "1.66.0",
         "@slashsuite/pixelslash": "^0.11.1",
@@ -108,6 +110,21 @@
         "vitest": "catalog:",
       },
     },
+    "domains/workspaces/ui": {
+      "name": "@slashsuite/smokeslash-workspaces-ui",
+      "version": "0.0.0",
+      "dependencies": {
+        "@slashsuite/ui-react": "^0.19.2",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.3.0",
+        "vitest": "catalog:",
+      },
+    },
   },
   "trustedDependencies": [
     "@moonrepo/cli",
@@ -120,6 +137,8 @@
     "vitest": "5.1.2",
   },
   "packages": {
+    "@axe-core/playwright": ["@axe-core/playwright@4.14.1", "", { "dependencies": { "axe-core": "~4.14.1" }, "peerDependencies": { "playwright-core": ">= 1.0.0" } }, "sha512-cSN1ijrWLnlOof22sPN4RtWGSoPpt7GzOVyOKomyhnPsy1fPNoRdBiJAUziuCRs8KoK50kKufiMUFt7itAuwOg=="],
+
     "@babel/code-frame": ["@babel/code-frame@7.29.7", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.7", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="],
 
     "@babel/compat-data": ["@babel/compat-data@7.29.7", "", {}, "sha512-locTkQyKvwIEgBzVrn8693ebc97F2U8ZHjbXwDXJ5Fn2TCpNwTlKcaKLkdHop5c/icOFE7qt7Q9JC5hnKNa6Gg=="],
@@ -583,6 +602,8 @@
     "@slashsuite/smokeslash-web": ["@slashsuite/smokeslash-web@workspace:apps/web"],
 
     "@slashsuite/smokeslash-workspaces": ["@slashsuite/smokeslash-workspaces@workspace:domains/workspaces/engine"],
+
+    "@slashsuite/smokeslash-workspaces-ui": ["@slashsuite/smokeslash-workspaces-ui@workspace:domains/workspaces/ui"],
 
     "@slashsuite/themes": ["@slashsuite/themes@0.8.0", "", { "peerDependencies": { "tailwindcss": "^4" } }, "sha512-ByV/VekEkxqgZVMb2g7E3iLFq3U9DgeSlEBjE4yF+lkEHBhb+izNFItNOKHnXeXyePETX+EduWK19sN8ZArtrQ=="],
 
