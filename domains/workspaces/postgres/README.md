@@ -28,6 +28,8 @@ Implement these callbacks using only the supplied transaction. Await all queries
 - `select(tx, context)` returns strings in the order the application needs.
 - `remove(tx, target, limit)` deletes at most the requested batch (1 through 1000), returning `{ deleted, done }`. Check for remaining records across all protected tables before returning true. That marks a permanent tombstone.
 
+A pending close or revocation can be overtaken by another reader or writer while a shared lock is held. Continuous traffic can delay the change indefinitely. Stop admitting new work and drain in-flight callbacks when prompt closure matters. Treat the change as effective only once its transaction commits.
+
 See [the fixture](test/postgres.test.ts) for runnable callbacks. The adapter explicitly selects READ COMMITTED. Reads and writes lock a non-live workspace FOR SHARE before reading membership in a second statement. Lifecycle changes take FOR UPDATE. Time checks surround the callback. Missing context cannot see rows. Verified live explicitly sets scope_kind to live.
 
 ## Roles and trust
