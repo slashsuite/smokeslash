@@ -1,5 +1,22 @@
 import type { Message } from "./types.ts";
 
+function linkEnd(url: string, tail: string, quoted: boolean) {
+  const excess = new Map([
+    [")", tail.split(")").length - tail.split("(").length],
+    ["]", tail.split("]").length - tail.split("[").length],
+    ["'", quoted ? 1 : 0],
+  ]);
+  let end = url.length;
+  while (end > url.length - tail.length + 3) {
+    const last = url.charAt(end - 1);
+    const count = excess.get(last) ?? 0;
+    if (count > 0) excess.set(last, count - 1);
+    else if (!/[.,;:!?]/.test(last)) break;
+    end--;
+  }
+  return end;
+}
+
 export function redact({ recipients, content, template, attachments, resource }: Message) {
   const links: string[] = [];
   function clean(value: string) {
@@ -8,16 +25,7 @@ export function redact({ recipients, content, template, attachments, resource }:
       /[a-zA-Z][a-zA-Z0-9+.-]*(:\/\/[^\s<>"]+)?/g,
       (url: string, tail: string | undefined, offset: number) => {
         if (!tail) return url;
-        let end = url.length;
-        while (end > url.length - tail.length + 3 && /[.,;:!?]/.test(url.charAt(end - 1))) end--;
-        const opening = value[offset - 1];
-        const closing = url[end - 1];
-        if (
-          (opening === "'" && closing === "'") ||
-          (opening === "(" && closing === ")") ||
-          (opening === "[" && closing === "]")
-        )
-          end--;
+        const end = linkEnd(url, tail, value[offset - 1] === "'");
         const index = links.length;
         links.push(url.slice(0, end));
         return `[link:${index}]${url.slice(end)}`;

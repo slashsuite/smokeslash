@@ -91,7 +91,7 @@ storeContract(setup);
 
 it("lists redacted metadata and reveals individual originals", async () => {
   const { api, c, sign, workspaces, request } = await setup();
-  const { captureId } = await api.accept(await sign("visit (" + url + ").", "key"));
+  const { captureId } = await api.accept(await sign("visit (see " + url + ".)", "key"));
   const rows = await api.list(c, { ...route, requestId: "request", idempotencyKey: "key" });
   expect(rows).toMatchObject([
     {
@@ -104,7 +104,7 @@ it("lists redacted metadata and reveals individual originals", async () => {
       outcome: "accepted",
       message: {
         recipients: ["test@example.invalid"],
-        content: "visit ([link:0]).",
+        content: "visit (see [link:0].)",
         template: { variables: ["[link:1]"] },
         attachments: [{ name: "example.txt", size: 0, mediaType: "text/plain" }],
       },
