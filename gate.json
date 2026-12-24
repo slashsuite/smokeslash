@@ -48,6 +48,13 @@
       "env": {
         "MOON_BASE": "origin/main"
       }
+    },
+    {
+      "name": "workspaces",
+      "run": "bun run test:workspaces",
+      "env": {
+        "MOON_BASE": "origin/main"
+      }
     }
   ]
 }

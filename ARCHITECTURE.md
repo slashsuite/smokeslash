@@ -4,6 +4,10 @@ Start with the business capability. Each directory under `domains/` owns one
 capability, including its rules and the interfaces that expose them. Add only the
 parts a feature needs. The first example is `domains/greetings/`.
 
+## Workspaces
+
+- `workspace-example` in `apps/workspace-example` uses `workspaces-engine` in `domains/workspaces/engine` for shared notes. The engine depends only on Web APIs.
+
 ## Greetings
 
 - `greetings-engine` in `engine` formats a greeting without any app or network dependency.

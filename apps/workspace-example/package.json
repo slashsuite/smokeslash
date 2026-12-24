@@ -1,0 +1,12 @@
+{
+  "name": "workspace-example",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@slashsuite/smokeslash-workspaces": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:"
+  }
+}

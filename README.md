@@ -11,6 +11,8 @@ for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) 
 
 | Path | What it is |
 | --- | --- |
+| `domains/workspaces/engine` | Verified execution context |
+| `apps/workspace-example` | Shared notes example |
 | `domains/greetings/engine` | greeting rules in TypeScript |
 | `apps/cli` | the `smokeslash` command (npm) |
 | `domains/greetings/api` | greeting request handler |
@@ -26,6 +28,7 @@ bun install
 bun run smokeslash --version
 bun run smokeslash greet Ada
 bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build
+bun run test:workspaces
 bun run test:e2e
 ```
 

@@ -1,0 +1,32 @@
+$schema: "../../.moon/cache/schemas/project.json"
+
+dependsOn: ["workspaces-engine"]
+
+tasks:
+  typecheck:
+    inputs:
+      [
+        "**/*",
+        "/domains/workspaces/engine/src/**/*",
+        "/domains/workspaces/engine/package.json",
+        "!node_modules/**",
+      ]
+    command: "tsc -p apps/workspace-example"
+    options:
+      runFromWorkspaceRoot: true
+  lint:
+    inputs:
+      [
+        "**/*",
+        "/domains/workspaces/engine/src/**/*",
+        "/domains/workspaces/engine/package.json",
+        "!node_modules/**",
+      ]
+    script: "oxlint --type-aware --deny-warnings apps/workspace-example && bun scripts/check-slop.ts apps/workspace-example"
+    options:
+      runFromWorkspaceRoot: true
+  contract:
+    deps: ["workspaces-engine:contract"]
+    script: "node --conditions=compiled src/index.ts && bun --conditions=compiled src/index.ts"
+    options:
+      cache: false

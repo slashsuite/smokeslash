@@ -1,0 +1,17 @@
+{
+  "name": "@slashsuite/smokeslash-workspaces",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "compiled": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  }
+}
