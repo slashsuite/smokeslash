@@ -12,6 +12,26 @@ import { redact } from "./redact.ts";
 export type * from "./types.ts";
 export { MemoryCaptureStore } from "./memory.ts";
 
+export class CaptureStoreError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : "Capture transaction failed", { cause });
+    this.name = "CaptureStoreError";
+  }
+}
+
+async function transact(
+  store: Config["store"],
+  c: Context,
+  append: (entries: readonly Entry[]) => Entry,
+) {
+  const validUntil = assertIssued(c);
+  try {
+    return await store.transact(c, validUntil, append);
+  } catch (cause) {
+    throw new CaptureStoreError(cause);
+  }
+}
+
 export function encodeRequest({ idempotencyKey, resource, body }: CaptureRequest) {
   return JSON.stringify({ idempotencyKey, resource, body });
 }
@@ -116,7 +136,7 @@ function intake(
         const request = decode(payload);
         const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
         const digest = new Uint8Array(hash).toHex();
-        const entry = await store.transact(c, assertIssued(c), (entries) =>
+        const entry = await transact(store, c, (entries) =>
           decide(entries, p, request, {
             ...stamp(),
             type: "capture",
@@ -190,7 +210,7 @@ export function captureService(config: Config): CaptureService {
       await authorize(c);
       route(provider, operation);
       if (kind !== "timeout" && kind !== "refuse") throw new Error("invalid fault");
-      await store.transact(c, assertIssued(c), () => ({
+      await transact(store, c, () => ({
         ...stamp(),
         type: "fault",
         provider,
@@ -201,7 +221,7 @@ export function captureService(config: Config): CaptureService {
     async callback(c, captureId, event) {
       await authorize(c);
       let payload: unknown;
-      await store.transact(c, assertIssued(c), (entries) => {
+      await transact(store, c, (entries) => {
         const capture = visible(find(entries, captureId));
         const p = route(capture.provider, capture.operation);
         if (!p.callback) throw new Error("unsupported callback");

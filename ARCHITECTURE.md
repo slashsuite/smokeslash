@@ -6,6 +6,7 @@ parts a feature needs. The first example is `domains/greetings/`.
 
 ## Workspaces
 
+- `capture-api` in `domains/capture/api` implements offline capture providers on `capture-engine` (Gmail `users.messages.send`, Calendar event `create`, `update`, and `cancel`, WhatsApp text, template and media sends) and exposes an in-process HTTP fake with synthetic credentials.
 - `capture-engine` in `domains/capture/engine` uses `workspaces-engine` for signed non-live intake and inspection. Providers run in process. See [decision 0004](docs/decisions/0004-capture.md).
 - `workspace-example` in `apps/workspace-example` uses `workspaces-engine` in `domains/workspaces/engine` for shared notes. The engine depends only on Web APIs.
 - `workspaces-postgres` in `domains/workspaces/postgres` implements the engine store with Drizzle and Bun SQL. Hosts supply record callbacks and own migrations. See [decision 0003](docs/decisions/0003-postgres.md).

@@ -67,6 +67,18 @@
         "@types/bun": "catalog:",
       },
     },
+    "domains/capture/api": {
+      "name": "@slashsuite/smokeslash-capture-api",
+      "version": "0.0.0",
+      "dependencies": {
+        "@slashsuite/smokeslash-capture": "workspace:*",
+      },
+      "devDependencies": {
+        "@slashsuite/smokeslash-workspaces": "workspace:*",
+        "@types/bun": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "domains/capture/engine": {
       "name": "@slashsuite/smokeslash-capture",
       "version": "0.0.0",
@@ -614,6 +626,8 @@
     "@slashsuite/smokeslash": ["@slashsuite/smokeslash@workspace:apps/cli"],
 
     "@slashsuite/smokeslash-capture": ["@slashsuite/smokeslash-capture@workspace:domains/capture/engine"],
+
+    "@slashsuite/smokeslash-capture-api": ["@slashsuite/smokeslash-capture-api@workspace:domains/capture/api"],
 
     "@slashsuite/smokeslash-greetings": ["@slashsuite/smokeslash-greetings@workspace:domains/greetings/engine"],
 

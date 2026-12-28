@@ -7,6 +7,7 @@
 $schema: "./cache/schemas/workspace.json"
 
 projects:
+  capture-api: "domains/capture/api"
   capture-engine: "domains/capture/engine"
   workspace-example: "apps/workspace-example"
   workspaces-engine: "domains/workspaces/engine"
