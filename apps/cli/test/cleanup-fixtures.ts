@@ -29,7 +29,7 @@ function makeRow(
     application: overrides.application ?? TARGET.application,
     tenant: overrides.tenant ?? TARGET.tenant,
     scope,
-    ...(overrides.digest !== undefined ? { digest: overrides.digest } : {}),
+    digest: overrides.digest ?? "fixture",
   };
 }
 

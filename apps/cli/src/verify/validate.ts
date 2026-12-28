@@ -11,11 +11,16 @@ const CHECK_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const MAX_CHECK_ID_LENGTH = 64;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isValidCheckId(id: string): boolean {
-  return id.length > 0 && id.length <= MAX_CHECK_ID_LENGTH && CHECK_ID_PATTERN.test(id);
+export function isValidCheckId(id: unknown): id is string {
+  return (
+    typeof id === "string" &&
+    id.length > 0 &&
+    id.length <= MAX_CHECK_ID_LENGTH &&
+    CHECK_ID_PATTERN.test(id)
+  );
 }
 
 function parseSafeCount(value: unknown): { valid: boolean; count: number } {
@@ -47,7 +52,7 @@ function normalizePassedResult(id: string, raw: Record<string, unknown>): Verify
     return invalidResult(id);
   }
   const checked = parseSafeCount(raw.checkedCount);
-  if (!checked.valid) return invalidSafeCountResult(id);
+  if (!checked.valid || checked.count === 0) return invalidSafeCountResult(id);
   return { id, status: "passed", checkedCount: checked.count };
 }
 

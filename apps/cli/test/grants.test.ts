@@ -97,6 +97,20 @@ function makeInput(
 }
 
 describe("declared-tables-and-grants verification check", () => {
+  it("fails closed when reading table declarations throws", async () => {
+    const adapter = createDeclaredTablesAndGrantsAdapter({
+      get declaredTables(): never {
+        throw new Error("private");
+      },
+      readMetadata: () => null,
+    });
+    expect(await adapter.run()).toMatchObject({
+      status: "failed",
+      reasonCode: "check_execution_error",
+      checkedCount: 0,
+    });
+  });
+
   it("passes when runtime role, RLS, ownership and effective privileges match repo conventions", async () => {
     const evaluation: GrantsCheckEvaluation = await evaluateDeclaredTablesAndGrants(
       makeInput(makeEvidence()),

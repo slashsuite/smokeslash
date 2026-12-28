@@ -1,11 +1,10 @@
+import { createInMemoryQueueProbe, type InMemoryQueueProbeOptions } from "./queue-fixtures.ts";
 import { describe, expect, it } from "vitest";
 import { executeVerify } from "../src/verify/command.ts";
 import {
   QUEUE_PROPAGATION_CHECK_ID,
-  createInMemoryQueueProbe,
   createQueuePropagationAdapter,
   evaluateQueuePropagation,
-  type InMemoryQueueProbeOptions,
   type QueuePropagationEvaluation,
   type QueuePropagationEvidence,
   type QueuePropagationInput,

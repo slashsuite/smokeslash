@@ -14,7 +14,7 @@ import type {
   QueueScope,
 } from "./queue.ts";
 import type { CapturedReceipt, ReceiptPartition } from "./receipts.ts";
-import type { RoleScopedProbeCase, RoleScopedProbeOutcome, RoleWorkspaceScope } from "./roles.ts";
+import type { RoleProbeRequest, RoleScopedProbeOutcome, RoleWorkspaceScope } from "./roles.ts";
 
 interface NoteRecord {
   readonly id: string;
@@ -95,7 +95,7 @@ function roleCanPerform(
 
 export function createNotesRoleProbe(
   breakRoles: boolean,
-): (request: RoleScopedProbeCase) => RoleScopedProbeOutcome {
+): (request: RoleProbeRequest) => RoleScopedProbeOutcome {
   return (request) => {
     const records = createSeededNotesRecords();
     const tenantAllowed = request.actorTenant === request.targetTenant;

@@ -168,7 +168,7 @@ const ROLE_PROBE_CASES: readonly RoleScopedProbeCase[] = [
   {
     id: "cross-tenant-read-deny",
     application: EXAMPLE_NOTES_APP,
-    actor: "orchard-editor",
+    actor: "jo",
     role: "editor",
     actorTenant: EXAMPLE_OTHER_TENANT,
     actorScope: EXAMPLE_UAT_SCOPE,

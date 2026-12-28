@@ -1,3 +1,4 @@
+import { isRecord } from "./validate.ts";
 import type { VerifyCheckAdapter } from "./runner.ts";
 import type { VerifyCheckResult } from "./types.ts";
 
@@ -89,8 +90,6 @@ type InspectionState = {
   counts: MutableCounts;
 };
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const isNonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const isOptNonEmpty = (v: unknown): v is string | undefined => v === undefined || isNonEmpty(v);
 const isReader = (v: unknown): v is ReceiptReader<unknown> => typeof v === "function";
@@ -100,7 +99,7 @@ const deliveryKey = (r: Pick<ExpectedReceipt, "provider" | "operation" | "reques
   JSON.stringify([r.provider, r.operation, r.requestId]);
 
 function parsePartition(raw: unknown): ReceiptPartition | null {
-  if (!isPlainObject(raw)) return null;
+  if (!isRecord(raw)) return null;
   const { application, tenant, workspaceId, kind, runId } = raw;
   if (!isNonEmpty(application) || !isNonEmpty(tenant) || !isNonEmpty(workspaceId)) return null;
   if (kind === "uat" && runId === undefined) return { application, tenant, kind, workspaceId };
@@ -117,7 +116,7 @@ const partitionsEqual = (a: ReceiptPartition, b: ReceiptPartition): boolean =>
   (a.kind === "smoke" && b.kind === "smoke" ? a.runId === b.runId : true);
 
 function parseExpectedReceipt(raw: unknown): ExpectedReceipt | null {
-  if (!isPlainObject(raw)) return null;
+  if (!isRecord(raw)) return null;
   const { provider, operation, requestId, idempotencyKey, digest } = raw;
   const outcome = parseOutcome(raw["outcome"]);
   if (
@@ -165,7 +164,7 @@ function classifyReceiptPartition(
   rawPartition: unknown,
   target: ReceiptPartition,
 ): "same" | "cross_partition" | "malformed" {
-  if (isPlainObject(rawPartition) && rawPartition["kind"] === "live") return "cross_partition";
+  if (isRecord(rawPartition) && rawPartition["kind"] === "live") return "cross_partition";
   const parsed = parsePartition(rawPartition);
   if (parsed === null) return "malformed";
   return partitionsEqual(parsed, target) ? "same" : "cross_partition";
@@ -226,7 +225,7 @@ function matchInPartitionReceipt(
 
 function inspectSingleReceipt(item: unknown, state: InspectionState): IssuePair | null {
   try {
-    if (!isPlainObject(item)) return ["malformed", "malformed_receipt"];
+    if (!isRecord(item)) return ["malformed", "malformed_receipt"];
     const status = classifyReceiptPartition(item["partition"], state.target);
     if (status === "cross_partition") return ["crossPartition", "cross_partition_receipt"];
     const id = item["id"];
@@ -273,7 +272,7 @@ function inspectCapturedList(
 export async function inspectFakeReceipts(
   input: ReceiptInspectionInput<unknown, unknown, unknown, unknown>,
 ): Promise<ReceiptInspectionEvaluation> {
-  if (!isPlainObject(input)) {
+  if (!isRecord(input)) {
     return buildEvaluation(0, emptyCounts(0), [
       "invalid_partition",
       "invalid_reader",
@@ -314,7 +313,7 @@ export function createFakeReceiptInspectionAdapter(
 ): VerifyCheckAdapter {
   let required = true;
   try {
-    if (isPlainObject(input) && typeof input.required === "boolean") required = input.required;
+    if (isRecord(input) && typeof input.required === "boolean") required = input.required;
   } catch {
     required = true;
   }

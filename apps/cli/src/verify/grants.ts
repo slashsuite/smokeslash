@@ -1,7 +1,7 @@
+import { isRecord } from "./validate.ts";
 import {
   b,
   id,
-  isPlain,
   isReader,
   parseDeclared,
   parseRole,
@@ -241,7 +241,7 @@ export async function evaluateDeclaredTablesAndGrants<D = Dec, E = GrantsMetadat
     issues: [],
   };
   const parsed = safe(() => {
-    if (!isPlain(input)) return (add(s, "invalid_input"), null);
+    if (!isRecord(input)) return (add(s, "invalid_input"), null);
     const expected = input.expectedRuntimeRole;
     if (expected !== undefined && !id(expected)) add(s, "invalid_input");
     const byKey = indexDeclared(input.declaredTables, s);
@@ -251,14 +251,18 @@ export async function evaluateDeclaredTablesAndGrants<D = Dec, E = GrantsMetadat
       ? null
       : { byKey, reader, expected: id(expected) ? expected : undefined };
   });
-  if (!parsed) return finish(0, s);
+  if (!parsed) {
+    if (s.issues.length > 0) return finish(0, s);
+    add(s, "invalid_input");
+    return finish(0, s, "check_execution_error");
+  }
   let raw: unknown;
   try {
     raw = await parsed.reader();
   } catch {
     return (add(s, "reader_error"), finish(0, s, "check_execution_error"));
   }
-  if (!isPlain(raw)) return (add(s, "missing_evidence"), finish(0, s));
+  if (!isRecord(raw)) return (add(s, "missing_evidence"), finish(0, s));
   const role = inspectRole(raw.runtimeRole, parsed.expected, s);
   const n = parsed.byKey.size;
   if (!Array.isArray(raw.tables)) return (add(s, "missing_evidence"), finish(n, s));
@@ -271,7 +275,7 @@ export async function evaluateDeclaredTablesAndGrants<D = Dec, E = GrantsMetadat
 export function createDeclaredTablesAndGrantsAdapter<D = Dec, E = GrantsMetadataEvidence>(
   input: DeclaredTablesAndGrantsInput<D, E>,
 ): VerifyCheckAdapter {
-  const required = safe(() => (isPlain(input) && b(input.required) ? input.required : null));
+  const required = safe(() => (isRecord(input) && b(input.required) ? input.required : null));
   return {
     check: { id: DECLARED_TABLES_AND_GRANTS_CHECK_ID, required: required ?? true },
     run: async () => (await evaluateDeclaredTablesAndGrants(input)).result,

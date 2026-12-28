@@ -6,18 +6,10 @@ import { buildVerifyReport } from "./model.ts";
 import { QUEUE_PROPAGATION_CHECK_ID } from "./queue.ts";
 import { FAKE_RECEIPT_INSPECTION_CHECK_ID } from "./receipts.ts";
 import { ROLE_SCOPED_READS_AND_WRITES_CHECK_ID } from "./roles.ts";
-import { createAdapterRunner, type VerifyRunner } from "./runner.ts";
+import { CHECK_IDS, createAdapterRunner, type VerifyRunner } from "./runner.ts";
 import { VERIFY_SCOPE_BOUNDARY, type VerifyCheckEntry, type VerifyReport } from "./types.ts";
 
-export const EXAMPLE_CHECK_IDS = [
-  DECLARED_TABLES_AND_GRANTS_CHECK_ID,
-  ROLE_SCOPED_READS_AND_WRITES_CHECK_ID,
-  QUEUE_PROPAGATION_CHECK_ID,
-  BASELINE_COMPARISON_CHECK_ID,
-  FAKE_RECEIPT_INSPECTION_CHECK_ID,
-  OWNERSHIP_CLEANUP_CHECK_ID,
-] as const;
-
+export const EXAMPLE_CHECK_IDS = CHECK_IDS;
 export type ExampleCheckId = (typeof EXAMPLE_CHECK_IDS)[number];
 
 const EXAMPLE_CHECK_ID_SET: ReadonlySet<string> = new Set(EXAMPLE_CHECK_IDS);

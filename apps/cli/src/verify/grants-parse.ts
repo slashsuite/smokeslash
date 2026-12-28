@@ -9,8 +9,6 @@ import { isRecord } from "./validate.ts";
 
 const PRIV_SET = new Set("SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER".split(","));
 
-export const isPlain = (v: unknown): v is Record<string, unknown> =>
-  isRecord(v) && !Array.isArray(v);
 export const b = (v: unknown): v is boolean => typeof v === "boolean";
 export const isReader = (v: unknown): v is GrantsMetadataReader<unknown> => typeof v === "function";
 export const id = (v: unknown): v is string =>
@@ -38,7 +36,7 @@ function parsePrivs(raw: unknown): readonly TablePrivilege[] | null {
 
 export const parseDeclared = (raw: unknown): DeclaredTableRequirement | null =>
   safe(() => {
-    if (!isPlain(raw)) return null;
+    if (!isRecord(raw)) return null;
     const { schema, table, kind, allowedPrivileges } = raw;
     const privs = parsePrivs(allowedPrivileges);
     if (!id(schema) || !id(table) || !privs) return null;
@@ -48,7 +46,7 @@ export const parseDeclared = (raw: unknown): DeclaredTableRequirement | null =>
 
 export const parseRole = (raw: unknown): RuntimeRoleEvidence | null =>
   safe(() => {
-    if (!isPlain(raw)) return null;
+    if (!isRecord(raw)) return null;
     const { name, isSuperuser, bypassRls, canCreateSchema, canAssumeElevatedRole } = raw;
     if (
       !id(name) ||
@@ -63,7 +61,7 @@ export const parseRole = (raw: unknown): RuntimeRoleEvidence | null =>
 
 export const parseTable = (raw: unknown): TableGrantsEvidence | null =>
   safe(() => {
-    if (!isPlain(raw)) return null;
+    if (!isRecord(raw)) return null;
     const privs = parsePrivs(raw.effectivePrivileges);
     const { schema, table, ownerRole, rlsEnabled, forceRls, hasRestrictivePolicy } = raw;
     if (

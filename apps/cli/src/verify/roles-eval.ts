@@ -22,6 +22,7 @@ export interface RoleEvalState {
   issues: RoleScopedIssueCode[];
   ops: { ar: number; aw: number; dr: number; dw: number };
   executionError: boolean;
+  controls: Set<string>;
 }
 
 export const emptyRoleCounts = (totalCases = 0): MutableRoleCounts => ({
@@ -65,8 +66,18 @@ function recordBoundary(
   c: RoleScopedProbeCase,
   state: RoleEvalState,
 ): void {
-  if (isTenantBoundary(config, c)) state.counts.tenantBoundaryDenied += 1;
-  if (isRunBoundary(config, c)) state.counts.runBoundaryDenied += 1;
+  const tenant = config.tenant;
+  if (
+    isTenantBoundary(config, c) &&
+    state.controls.has(caseSig({ ...c, actorTenant: tenant, targetTenant: tenant }))
+  )
+    state.counts.tenantBoundaryDenied += 1;
+  const smoke = config.workspaces.smoke;
+  if (
+    isRunBoundary(config, c) &&
+    state.controls.has(caseSig({ ...c, actorScope: smoke, targetScope: smoke }))
+  )
+    state.counts.runBoundaryDenied += 1;
 }
 
 function recordWorkspace(
@@ -180,6 +191,7 @@ export function collectValidCases(
       continue;
     }
     seenSigs.set(sig, c.expected);
+    if (c.expected === "allow") state.controls.add(sig);
     valid.push(c);
   }
   return valid;

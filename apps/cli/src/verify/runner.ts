@@ -1,3 +1,9 @@
+import { BASELINE_COMPARISON_CHECK_ID } from "./baseline.ts";
+import { OWNERSHIP_CLEANUP_CHECK_ID } from "./cleanup.ts";
+import { DECLARED_TABLES_AND_GRANTS_CHECK_ID } from "./grants.ts";
+import { QUEUE_PROPAGATION_CHECK_ID } from "./queue.ts";
+import { FAKE_RECEIPT_INSPECTION_CHECK_ID } from "./receipts.ts";
+import { ROLE_SCOPED_READS_AND_WRITES_CHECK_ID } from "./roles.ts";
 import type { RegisteredCheck, VerifyCheckResult } from "./types.ts";
 import { normalizeCheckResult } from "./validate.ts";
 
@@ -11,15 +17,16 @@ export interface VerifyRunner {
   run(): Promise<readonly VerifyCheckResult[]> | readonly VerifyCheckResult[];
 }
 
-const DEFAULT_REGISTERED_CHECKS: readonly RegisteredCheck[] = [
-  { id: "declared-tables-and-grants", required: true },
-  { id: "role-scoped-reads-and-writes", required: true },
-  { id: "queue-propagation", required: true },
-  { id: "baseline-report-comparison", required: true },
-  { id: "fake-receipt-inspection", required: true },
-  { id: "ownership-cleanup", required: true },
-];
+export const CHECK_IDS = [
+  DECLARED_TABLES_AND_GRANTS_CHECK_ID,
+  ROLE_SCOPED_READS_AND_WRITES_CHECK_ID,
+  QUEUE_PROPAGATION_CHECK_ID,
+  BASELINE_COMPARISON_CHECK_ID,
+  FAKE_RECEIPT_INSPECTION_CHECK_ID,
+  OWNERSHIP_CLEANUP_CHECK_ID,
+] as const;
 
+const DEFAULT_REGISTERED_CHECKS = CHECK_IDS.map((id) => ({ id, required: true }));
 export function createUnconfiguredRunner(
   checks: readonly RegisteredCheck[] = DEFAULT_REGISTERED_CHECKS,
 ): VerifyRunner {

@@ -26,13 +26,6 @@ export interface QueuePropagationProbe {
   roundTrip(message: QueuePropagationMessage): ProbeResult;
 }
 
-export interface InMemoryQueueProbeOptions {
-  readonly deliver?: (
-    message: QueuePropagationMessage,
-    defaultEvidence: QueuePropagationEvidence,
-  ) => ProbeResult;
-}
-
 export type QueuePropagationIssueCode =
   | "invalid_input"
   | "empty_coverage"
@@ -233,35 +226,6 @@ function evaluateOutcome(
   const evidence = parseEvidence(outcome.raw);
   if (evidence === null) return ["malformed_evidence"];
   return correlateEvidence(target, evidence, seenEvidenceMessageIds, seenDeliveryIds);
-}
-
-export function createInMemoryQueueProbe(
-  options?: InMemoryQueueProbeOptions,
-): QueuePropagationProbe {
-  const queue: QueuePropagationMessage[] = [];
-  const seenMessageIds = new Set<string>();
-  let sequence = 0;
-
-  return {
-    async roundTrip(message: QueuePropagationMessage) {
-      queue.push(cloneMessage(message));
-      const dequeued = queue.shift();
-      if (dequeued === undefined) return null;
-      const replayed = seenMessageIds.has(dequeued.messageId);
-      seenMessageIds.add(dequeued.messageId);
-      sequence += 1;
-      const defaultEvidence: QueuePropagationEvidence = Object.freeze({
-        tenant: dequeued.tenant,
-        scope: cloneScope(dequeued.scope),
-        messageId: dequeued.messageId,
-        deliveryId: `delivery-${sequence}`,
-      });
-      if (options?.deliver !== undefined) {
-        return await options.deliver(dequeued, defaultEvidence);
-      }
-      return replayed ? null : defaultEvidence;
-    },
-  };
 }
 
 export async function evaluateQueuePropagation(

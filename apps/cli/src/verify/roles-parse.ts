@@ -1,3 +1,4 @@
+import { isRecord } from "./validate.ts";
 import type {
   RegisteredRoleWorkspaces,
   RoleExpectedDecision,
@@ -15,16 +16,15 @@ export interface ParsedRoleConfig {
   readonly workspaces: RegisteredRoleWorkspaces;
 }
 
-export const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const isOp = (v: unknown): v is RoleOperation => v === "read" || v === "write";
 const isExp = (v: unknown): v is RoleExpectedDecision => v === "allow" || v === "deny";
 const isDec = (v: unknown): v is RoleProbeDecision => v === "allowed" || v === "denied";
 const isOptionalBool = (v: unknown): v is boolean | undefined =>
   v === undefined || typeof v === "boolean";
-export const isProbeFn = (v: unknown): v is (request: RoleScopedProbeCase) => unknown =>
-  typeof v === "function";
+export const isProbeFn = (
+  v: unknown,
+): v is (request: Omit<RoleScopedProbeCase, "expected">) => unknown => typeof v === "function";
 
 export function scopesEqual(a: RoleWorkspaceScope, b: RoleWorkspaceScope): boolean {
   if (a.kind === "live") return b.kind === "live";
@@ -56,7 +56,7 @@ function parseNonLiveScope(k: unknown, w: unknown, r: unknown): RoleWorkspaceSco
 }
 
 function parseScope(raw: unknown): RoleWorkspaceScope | null {
-  if (!isObj(raw)) return null;
+  if (!isRecord(raw)) return null;
   const { kind, workspaceId, runId } = raw;
   if (kind === "live") {
     return workspaceId === undefined && runId === undefined ? { kind: "live" } : null;
@@ -67,7 +67,7 @@ function parseScope(raw: unknown): RoleWorkspaceScope | null {
 export function parseConfig(raw: Record<string, unknown>): ParsedRoleConfig | null {
   const { application, tenant } = raw;
   const ws = raw["workspaces"];
-  if (!isStr(application) || !isStr(tenant) || !isObj(ws)) return null;
+  if (!isStr(application) || !isStr(tenant) || !isRecord(ws)) return null;
   const live = parseScope(ws["live"]);
   const uat = parseScope(ws["uat"]);
   const smoke = parseScope(ws["smoke"]);
@@ -89,7 +89,7 @@ function parseCaseIdentity(
 
 export function parseCase(raw: unknown): RoleScopedProbeCase | null {
   try {
-    if (!isObj(raw)) return null;
+    if (!isRecord(raw)) return null;
     const identity = parseCaseIdentity(raw);
     if (identity === null) return null;
     const actorScope = parseScope(raw["actorScope"]);
@@ -118,7 +118,7 @@ function parseOutcomeCore(
 
 export function parseOutcome(raw: unknown): RoleScopedProbeOutcome | null {
   try {
-    if (!isObj(raw)) return null;
+    if (!isRecord(raw)) return null;
     const core = parseOutcomeCore(raw);
     const { mutated } = raw;
     if (core === null || !isOptionalBool(mutated)) return null;

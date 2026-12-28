@@ -1,3 +1,4 @@
+import { isRecord, isValidCheckId } from "./validate.ts";
 import type { VerifyCheckAdapter } from "./runner.ts";
 import {
   VERIFY_EXEMPTION_REASON_CODES,
@@ -12,8 +13,6 @@ import {
 
 export const BASELINE_COMPARISON_CHECK_ID = "baseline-report-comparison";
 
-const CHECK_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const MAX_CHECK_ID_LENGTH = 64;
 const REPORT_STATUSES = new Set(
   "passed,failed,exempted,unconfigured,unsupported,missing".split(","),
 );
@@ -66,15 +65,8 @@ interface ValidatedCheck {
 
 type ReportRole = "prior" | "current";
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const isSafeCount = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
-const isValidCheckId = (v: unknown): v is string =>
-  typeof v === "string" &&
-  v.length > 0 &&
-  v.length <= MAX_CHECK_ID_LENGTH &&
-  CHECK_ID_PATTERN.test(v);
 const isReportStatus = (v: unknown): v is VerifyReportStatus =>
   typeof v === "string" && REPORT_STATUSES.has(v);
 const isIncompleteStatus = (status: VerifyReportStatus): boolean =>
@@ -90,7 +82,7 @@ const isValidReason = (status: VerifyReportStatus, reasonCode: unknown): boolean
     : typeof reasonCode === "string" && (REASON_CODES_BY_STATUS[status]?.has(reasonCode) ?? false);
 const isValidCounts = (status: VerifyReportStatus, checked: number, violations: number): boolean =>
   status === "passed"
-    ? violations === 0
+    ? checked > 0 && violations === 0
     : status === "failed" || (checked === 0 && violations === 0);
 const isValidScope = (raw: unknown): boolean =>
   isRecord(raw) && SCOPE_ENTRIES.every(([key, value]) => raw[key] === value);

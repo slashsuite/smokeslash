@@ -1,3 +1,4 @@
+import { APP, TENANT, makeCase, type CaseTuple } from "./role-fixtures.ts";
 import { describe, expect, it } from "vitest";
 import { executeVerify } from "../src/verify/command.ts";
 import {
@@ -6,46 +7,19 @@ import {
   verifyRoleScopedReadsAndWrites,
   type RoleScopedCheckInput,
   type RoleScopedProbeCase,
+  type RoleProbeRequest,
   type RoleScopedProbeOutcome,
   type RoleWorkspaceScope as Scope,
   type RoleScopedProbe,
 } from "../src/verify/roles.ts";
 import { createAdapterRunner } from "../src/verify/runner.ts";
 
-const APP = "notes-app";
-const TENANT = "tenant-secret-alpha";
 const OTHER_TENANT = "tenant-secret-beta";
 const LIVE = { kind: "live" } as const;
 const UAT = { kind: "uat", workspaceId: "uat-shared-01" } as const;
 const SMOKE = { kind: "smoke", workspaceId: "smoke-auto-01", runId: "run-001" } as const;
 const OTHER_RUN = { kind: "smoke", workspaceId: "smoke-auto-01", runId: "run-002" } as const;
 const WORKSPACES = { live: LIVE, uat: UAT, smoke: SMOKE };
-
-type CaseTuple = readonly [
-  string,
-  string,
-  Scope,
-  Scope,
-  "read" | "write",
-  "allow" | "deny",
-  string?,
-];
-
-function makeCase(t: CaseTuple): RoleScopedProbeCase {
-  const [id, role, actorScope, targetScope, operation, expected, actorTenant = TENANT] = t;
-  return {
-    id,
-    application: APP,
-    actor: `actor-${role}`,
-    role,
-    actorTenant,
-    actorScope,
-    targetTenant: TENANT,
-    targetScope,
-    operation,
-    expected,
-  };
-}
 
 const PASSING_CASES: readonly RoleScopedProbeCase[] = (
   [
@@ -75,7 +49,7 @@ const noMut = (o: RoleScopedProbeOutcome): RoleScopedProbeOutcome => ({ ...o, mu
 const allowNoMut = (o: RoleScopedProbeOutcome): RoleScopedProbeOutcome =>
   noMut({ ...o, decision: "allowed" });
 
-function strictProbe(req: RoleScopedProbeCase): RoleScopedProbeOutcome {
+function strictProbe(req: RoleProbeRequest): RoleScopedProbeOutcome {
   const same = req.actorTenant === req.targetTenant && sameScope(req.actorScope, req.targetScope);
   const canRead = same && (req.role === "reader" || req.role === "writer");
   const canWrite = same && req.targetScope.kind !== "live" && req.role === "writer";
@@ -103,7 +77,7 @@ const leakyProbe: RoleScopedProbe = (req) => {
     : out;
 };
 
-function brokenResultProbe(req: RoleScopedProbeCase): unknown {
+function brokenResultProbe(req: RoleProbeRequest): unknown {
   const out = strictProbe(req);
   if (req.id === "live-reader-read") return undefined;
   if (req.id === "uat-reader-read") return { caseId: req.id, decision: "allowed" };
@@ -126,7 +100,7 @@ const runCheck = (overrides: Partial<RoleScopedCheckInput> = {}) =>
 
 const patchProbe =
   (id: string, fn: (o: RoleScopedProbeOutcome) => RoleScopedProbeOutcome) =>
-  (req: RoleScopedProbeCase): RoleScopedProbeOutcome =>
+  (req: RoleProbeRequest): RoleScopedProbeOutcome =>
     req.id === id ? fn(strictProbe(req)) : strictProbe(req);
 
 const mkRunner = (overrides?: Partial<RoleScopedCheckInput>) =>
@@ -142,12 +116,12 @@ const expectFail = (
   for (const issue of issues) expect(res.issues).toContain(issue);
 };
 const isFrozen = (v: unknown) => Object.isFrozen(v);
-const mutateExpected = (req: RoleScopedProbeCase): RoleScopedProbeOutcome => {
+const mutateExpected = (req: RoleProbeRequest): RoleScopedProbeOutcome => {
   if (req.id !== "smoke-writer-write") return strictProbe(req);
-  (req as { expected: "allow" | "deny" }).expected = "deny";
+  Object.assign(req, { expected: "deny" });
   return { ...strictProbe(req), decision: "denied", mutated: false };
 };
-const mutateTarget = (req: RoleScopedProbeCase): RoleScopedProbeOutcome => {
+const mutateTarget = (req: RoleProbeRequest): RoleScopedProbeOutcome => {
   if (req.id !== "smoke-writer-write" || req.targetScope.kind !== "smoke") return strictProbe(req);
   (req.targetScope as { runId: string }).runId = "wrong-run";
   return { ...strictProbe(req), targetScope: req.targetScope };
@@ -297,6 +271,14 @@ describe("verifyRoleScopedReadsAndWrites", () => {
     }
   });
 
+  it("requires allowed controls for tenant and run denials", async () => {
+    const cases = PASSING_CASES.map((c) =>
+      c.id.startsWith("cross-") ? { ...c, role: "none" } : c,
+    );
+    const result = await runCheck({ cases });
+    expect(result.issues).toEqual(["missing_tenant_boundary", "missing_run_boundary"]);
+  });
+
   it("isolates probe requests from evaluator evidence without freezing caller input", async () => {
     const callerCases = mapScopes(PASSING_CASES, (s) => ({ ...s }));
     const targetCase = callerCases.find((c) => c.id === "smoke-writer-write")!;
@@ -305,6 +287,7 @@ describe("verifyRoleScopedReadsAndWrites", () => {
       runCheck({
         cases: callerCases,
         probe: (req) => {
+          expect(req).not.toHaveProperty("expected");
           sawFrozen &&= [req, req.actorScope, req.targetScope].every(isFrozen);
           return strictProbe(req);
         },

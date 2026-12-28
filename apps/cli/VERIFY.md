@@ -89,3 +89,15 @@ model, renderers or exit-code rules:
    safely as `{ status: "failed", reasonCode: "check_execution_error" }`.
 3. Pass the runner to `executeVerify(runner, format)` or
    `run(argv, io, { verifyRunner: runner })`.
+
+A passing check must report a positive safe integer for `checkedCount`.
+Role probes receive frozen requests without the expected decision. A tenant or
+run denial needs a matching allowed control with the same actor, role, operation
+and other scope fields. This prevents an unrelated permission denial from
+counting as isolation evidence.
+
+Supply a nonempty content digest for every cleanup inventory row. Cover all
+fields whose mutation should fail verification. The verifier snapshots values
+before calling the after reader. Keeping references would let an in-place
+update change both sides of the comparison and hide a live row mutation.
+Only the supplied inventory and digest fields can be verified.

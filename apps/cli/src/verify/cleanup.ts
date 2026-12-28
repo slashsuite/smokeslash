@@ -1,3 +1,4 @@
+import { isRecord } from "./validate.ts";
 import type { VerifyCheckAdapter } from "./runner.ts";
 import type { VerifyCheckResult } from "./types.ts";
 
@@ -22,7 +23,7 @@ export interface InventoryRow {
   readonly application: string;
   readonly tenant: string;
   readonly scope: InventoryRowScope;
-  readonly digest?: string;
+  readonly digest: string;
 }
 
 export type SnapshotSource<TRow = InventoryRow> =
@@ -88,15 +89,13 @@ type ResolvedSnapshot =
       readonly readerError: boolean;
     };
 
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
-const isOptStr = (v: unknown): v is string | undefined => v === undefined || isStr(v);
+
 const isFn = (v: unknown): v is () => unknown => typeof v === "function";
 const rowKey = (r: Pick<InventoryRow, "table" | "rowId">): string =>
   JSON.stringify([r.table, r.rowId]);
 const rowSig = (r: InventoryRow): string =>
-  JSON.stringify([r.table, r.rowId, r.application, r.tenant, r.digest ?? null, r.scope]);
+  JSON.stringify([r.table, r.rowId, r.application, r.tenant, r.digest, r.scope]);
 
 const emptyCounts = (): MutableCounts => ({
   beforeTotal: 0,
@@ -115,7 +114,7 @@ const emptyCounts = (): MutableCounts => ({
 
 function parseTarget(raw: unknown): SmokeOwnershipTarget | null {
   try {
-    if (!isObj(raw)) return null;
+    if (!isRecord(raw)) return null;
     const { application, tenant, kind, workspaceId, runId } = raw;
     if (kind !== "smoke" || !isStr(application) || !isStr(tenant)) return null;
     if (!isStr(workspaceId) || !isStr(runId)) return null;
@@ -132,7 +131,7 @@ function parseNonLiveScope(k: unknown, w: unknown, r: unknown): InventoryRowScop
 }
 
 function parseScope(raw: unknown): InventoryRowScope | null {
-  if (!isObj(raw)) return null;
+  if (!isRecord(raw)) return null;
   const { kind, workspaceId, runId } = raw;
   if (kind === "live") {
     return workspaceId === undefined && runId === undefined ? { kind: "live" } : null;
@@ -142,13 +141,13 @@ function parseScope(raw: unknown): InventoryRowScope | null {
 
 function parseRow(raw: unknown): InventoryRow | null {
   try {
-    if (!isObj(raw)) return null;
+    if (!isRecord(raw)) return null;
     const { table, rowId, application, tenant, digest } = raw;
     const scope = parseScope(raw["scope"]);
     if (!isStr(table) || !isStr(rowId) || !isStr(application) || !isStr(tenant)) return null;
-    if (scope === null || !isOptStr(digest)) return null;
+    if (scope === null || !isStr(digest)) return null;
     const base = { table, rowId, application, tenant, scope };
-    return digest === undefined ? base : { ...base, digest };
+    return { ...base, digest };
   } catch {
     return null;
   }
@@ -294,7 +293,7 @@ function preFailure(
 export async function verifyOwnershipCleanup(
   input: OwnershipCleanupInput<unknown, unknown, unknown>,
 ): Promise<OwnershipCleanupEvaluation> {
-  if (!isObj(input))
+  if (!isRecord(input))
     return preFailure(null, badSnap("missing_snapshot"), badSnap("missing_snapshot"));
   let raw: readonly [unknown, unknown, unknown];
   try {
@@ -317,7 +316,7 @@ export function createOwnershipCleanupAdapter(
 ): VerifyCheckAdapter {
   let required = true;
   try {
-    if (isObj(input) && typeof input.required === "boolean") required = input.required;
+    if (isRecord(input) && typeof input.required === "boolean") required = input.required;
   } catch {
     required = true;
   }

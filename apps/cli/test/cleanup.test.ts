@@ -220,6 +220,12 @@ describe("ownership cleanup verification adapter", () => {
     expect(malformedRun.output).not.toContain("note-live-1");
   });
 
+  it("rejects live rows without digest evidence", async () => {
+    const before = [...OWNED_ROWS, { ...UNRELATED_ROWS[0], digest: undefined }];
+    const result = await verifyOwnershipCleanup({ ...input, before });
+    expect(result.issues).toContain("malformed_row");
+  });
+
   it("exits 1 when the after reader changes only a shared live digest in place", async () => {
     expect(await verify(false)).toMatchObject({ code: 0, report: { verdict: "passed" } });
     expect(await verify(true)).toMatchObject({

@@ -1,3 +1,4 @@
+import { isRecord } from "./validate.ts";
 import {
   appendCompleteness,
   collectValidCases,
@@ -5,13 +6,7 @@ import {
   evaluateOutcome,
   type RoleEvalState,
 } from "./roles-eval.ts";
-import {
-  isObj,
-  isProbeFn,
-  parseConfig,
-  validatePre,
-  type ParsedRoleConfig,
-} from "./roles-parse.ts";
+import { isProbeFn, parseConfig, validatePre, type ParsedRoleConfig } from "./roles-parse.ts";
 import type { VerifyCheckAdapter } from "./runner.ts";
 import type { VerifyCheckResult } from "./types.ts";
 
@@ -31,6 +26,8 @@ export interface RegisteredRoleWorkspaces {
 export type RoleOperation = "read" | "write";
 export type RoleExpectedDecision = "allow" | "deny";
 export type RoleProbeDecision = "allowed" | "denied";
+
+export type RoleProbeRequest = Omit<RoleScopedProbeCase, "expected">;
 
 export interface RoleScopedProbeCase {
   readonly id: string;
@@ -55,7 +52,7 @@ export interface RoleScopedProbeOutcome {
 }
 
 export type RoleScopedProbe = (
-  request: RoleScopedProbeCase,
+  request: RoleProbeRequest,
 ) => RoleScopedProbeOutcome | Promise<RoleScopedProbeOutcome>;
 
 export interface RoleScopedCheckInput<
@@ -126,7 +123,7 @@ function cloneScope(scope: RoleWorkspaceScope): RoleWorkspaceScope {
   return { kind: "smoke", workspaceId: scope.workspaceId, runId: scope.runId };
 }
 
-function freezeCase(c: RoleScopedProbeCase): RoleScopedProbeCase {
+function freezeCase({ expected: _expected, ...c }: RoleScopedProbeCase): RoleProbeRequest {
   return Object.freeze({
     ...c,
     actorScope: Object.freeze(cloneScope(c.actorScope)),
@@ -156,7 +153,7 @@ function buildEvaluation(
 export async function verifyRoleScopedReadsAndWrites(
   input: RoleScopedCheckInput<unknown, unknown, unknown>,
 ): Promise<RoleScopedEvaluation> {
-  if (!isObj(input)) {
+  if (!isRecord(input)) {
     return buildEvaluation(emptyRoleCounts(), ["invalid_config", "missing_probe"], false);
   }
   let config: ParsedRoleConfig | null;
@@ -178,6 +175,7 @@ export async function verifyRoleScopedReadsAndWrites(
     issues: [],
     ops: { ar: 0, aw: 0, dr: 0, dw: 0 },
     executionError: false,
+    controls: new Set(),
   };
   const validCases = collectValidCases(config, rawCases, state);
   const outcomes = await Promise.all(
@@ -204,7 +202,7 @@ export function createRoleScopedReadsAndWritesAdapter(
 ): VerifyCheckAdapter {
   let required = true;
   try {
-    if (isObj(input) && typeof input.required === "boolean") required = input.required;
+    if (isRecord(input) && typeof input.required === "boolean") required = input.required;
   } catch {
     required = true;
   }

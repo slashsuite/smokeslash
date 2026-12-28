@@ -6,6 +6,15 @@ import { createAdapterRunner, type VerifyRunner } from "../src/verify/runner.ts"
 import type { RegisteredCheck } from "../src/verify/types.ts";
 
 describe("verify runtime validation", () => {
+  it.each([{}, { checkedCount: 0 }])("rejects a pass without positive coverage %j", (counts) => {
+    const id = "ownership-cleanup";
+    const report = buildVerifyReport(
+      [{ id, required: true }],
+      [{ id, status: "passed", ...counts }],
+    );
+    expect(report.exitCode).toBe(1);
+  });
+
   it("fails closed on unknown status and malformed reasonCode without leaking values in both formats", () => {
     const unknownReport = buildVerifyReport(
       [

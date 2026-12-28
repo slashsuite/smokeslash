@@ -255,8 +255,8 @@ describe("baseline-report-comparison adapter (deliberately broken)", () => {
     expect(mixedNoSharedPass.issues).toEqual(["no_shared_passing_check"]);
 
     const regressedOpt = compareBaselineReports({
-      prior: priorOptA,
-      current: makeReport([[false, pass("optional-a", 0)]]),
+      prior: makeReport([[false, pass("optional-a", 2)]]),
+      current: makeReport([[false, pass("optional-a", 1)]]),
     });
     expect(regressedOpt.checkedCount).toBe(1);
     expect(regressedOpt.issues).toEqual(["regressed_checked_count"]);

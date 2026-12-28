@@ -111,6 +111,7 @@ describe("smokeslash verify --example", () => {
     expect(first.err).toBe("");
     expect(second.err).toBe("");
 
+    expect(second.out).toBe(first.out);
     const firstReport = parseJsonReport(first.out);
     const secondReport = parseJsonReport(second.out);
     expect(firstReport.verdict).toBe("passed");
@@ -174,7 +175,10 @@ describe("smokeslash verify --example", () => {
   });
 
   it.each(
-    EXAMPLE_CHECK_IDS.filter((id): id is ExampleCheckId => id !== BASELINE_COMPARISON_CHECK_ID),
+    EXAMPLE_CHECK_IDS.filter(
+      (id): id is Exclude<ExampleCheckId, typeof BASELINE_COMPARISON_CHECK_ID> =>
+        id !== BASELINE_COMPARISON_CHECK_ID,
+    ),
   )("fails with exit 1 when --broken %s is selected", async (brokenId) => {
     const result = await capture(["verify", "--example", `--broken=${brokenId}`, "--json"]);
     expect(result.code).toBe(1);
@@ -189,7 +193,17 @@ describe("smokeslash verify --example", () => {
 
     const brokenEntry = report.checks.find((c) => c.id === brokenId);
     expect(brokenEntry?.status).toBe("failed");
-    expect(brokenEntry?.reasonCode).not.toBeNull();
+    expect(report.checks.filter((c) => c.status === "failed")).toHaveLength(2);
+    expect(brokenEntry?.violationCount).toBeGreaterThan(0);
+    expect(brokenEntry?.reasonCode).toBe(
+      {
+        "declared-tables-and-grants": "grant_violation",
+        "role-scoped-reads-and-writes": "isolation_violation",
+        "queue-propagation": "queue_propagation_failure",
+        "fake-receipt-inspection": "receipt_mismatch",
+        "ownership-cleanup": "ownership_violation",
+      }[brokenId],
+    );
 
     const baselineEntry = report.checks.find((c) => c.id === BASELINE_COMPARISON_CHECK_ID);
     expect(baselineEntry?.status).toBe("failed");
