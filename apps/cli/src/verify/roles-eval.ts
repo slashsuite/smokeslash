@@ -23,7 +23,7 @@ export interface RoleEvalState {
   ops: { ar: number; aw: number; dr: number; dw: number };
   executionError: boolean;
   controls: Set<string>;
-  workspaceDenials: Set<string>;
+  denials: Set<string>;
 }
 
 export const emptyRoleCounts = (totalCases = 0): MutableRoleCounts => ({
@@ -68,15 +68,15 @@ function recordWorkspaceDenial(
   state: RoleEvalState,
 ): void {
   const tenant = config.tenant;
-  const { live, uat, smoke: registered } = config.workspaces;
+  const { live, uat, smoke } = config.workspaces;
   if (
     c.actorTenant === tenant &&
     c.targetTenant === tenant &&
-    scopesEqual(c.actorScope, registered) &&
+    (scopesEqual(c.actorScope, smoke) || scopesEqual(c.actorScope, uat)) &&
     (scopesEqual(c.targetScope, live) || scopesEqual(c.targetScope, uat)) &&
-    state.controls.has(caseSig({ ...c, targetScope: registered }))
+    state.controls.has(caseSig({ ...c, targetScope: c.actorScope }))
   ) {
-    state.workspaceDenials.add(`${c.targetScope.kind}-${c.operation}`);
+    state.denials.add(`${c.actorScope.kind}-${c.targetScope.kind}-${c.operation}`);
   }
 }
 
@@ -90,14 +90,18 @@ function recordBoundary(
   if (
     isTenantBoundary(config, c) &&
     state.controls.has(caseSig({ ...c, actorTenant: tenant, targetTenant: tenant }))
-  )
+  ) {
     state.counts.tenantBoundaryDenied += 1;
+    state.denials.add(`tenant-${c.operation}`);
+  }
   const smoke = config.workspaces.smoke;
   if (
     isRunBoundary(config, c) &&
     state.controls.has(caseSig({ ...c, actorScope: smoke, targetScope: smoke }))
-  )
+  ) {
     state.counts.runBoundaryDenied += 1;
+    state.denials.add(`run-${c.operation}`);
+  }
 }
 
 function recordWorkspace(
@@ -223,13 +227,18 @@ export function appendCompleteness(state: RoleEvalState): void {
     [c.liveAllowed === 0 || c.liveDenied === 0, "incomplete_live_coverage"],
     [c.uatAllowed === 0 || c.uatDenied === 0, "incomplete_uat_coverage"],
     [c.smokeAllowed === 0 || c.smokeDenied === 0, "incomplete_smoke_coverage"],
-    [ops.ar === 0 || ops.aw === 0 || ops.dr === 0 || ops.dw === 0, "incomplete_operation_coverage"],
-    [c.tenantBoundaryDenied === 0, "missing_tenant_boundary"],
+    [Object.values(ops).includes(0), "incomplete_operation_coverage"],
     [
-      !["live-read", "uat-read", "uat-write"].every((key) => state.workspaceDenials.has(key)),
+      !state.denials.has("tenant-read") || !state.denials.has("tenant-write"),
+      "missing_tenant_boundary",
+    ],
+    [
+      !["smoke-live-read", "smoke-uat-read", "smoke-uat-write", "uat-live-read"].every((key) =>
+        state.denials.has(key),
+      ),
       "missing_workspace_boundary",
     ],
-    [c.runBoundaryDenied === 0, "missing_run_boundary"],
+    [!state.denials.has("run-read") || !state.denials.has("run-write"), "missing_run_boundary"],
   ];
   for (const [missing, issue] of checks) if (missing) state.issues.push(issue);
 }

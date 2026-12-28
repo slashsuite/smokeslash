@@ -1,4 +1,15 @@
-import { APP, TENANT, makeCase, type CaseTuple } from "./role-fixtures.ts";
+import {
+  APP,
+  TENANT,
+  makeCase,
+  PASSING_CASES,
+  LIVE,
+  UAT,
+  SMOKE,
+  OTHER_RUN,
+  OTHER_TENANT,
+  WORKSPACES,
+} from "./role-fixtures.ts";
 import { describe, expect, it } from "vitest";
 import { executeVerify } from "../src/verify/command.ts";
 import {
@@ -13,33 +24,6 @@ import {
   type RoleScopedProbe,
 } from "../src/verify/roles.ts";
 import { createAdapterRunner } from "../src/verify/runner.ts";
-
-const OTHER_TENANT = "tenant-secret-beta";
-const LIVE = { kind: "live" } as const;
-const UAT = { kind: "uat", workspaceId: "uat-shared-01" } as const;
-const SMOKE = { kind: "smoke", workspaceId: "smoke-auto-01", runId: "run-001" } as const;
-const OTHER_RUN = { kind: "smoke", workspaceId: "smoke-auto-01", runId: "run-002" } as const;
-const WORKSPACES = { live: LIVE, uat: UAT, smoke: SMOKE };
-
-const PASSING_CASES: readonly RoleScopedProbeCase[] = (
-  [
-    ["live-reader-read", "reader", LIVE, LIVE, "read", "allow"],
-    ["live-writer-write-denied", "writer", LIVE, LIVE, "write", "deny"],
-    ["live-outsider-read-denied", "none", LIVE, LIVE, "read", "deny"],
-    ["uat-reader-read", "reader", UAT, UAT, "read", "allow"],
-    ["uat-writer-write", "writer", UAT, UAT, "write", "allow"],
-    ["uat-reader-write-denied", "reader", UAT, UAT, "write", "deny"],
-    ["smoke-reader-read", "reader", SMOKE, SMOKE, "read", "allow"],
-    ["smoke-writer-write", "writer", SMOKE, SMOKE, "write", "allow"],
-    ["smoke-reader-write-denied", "reader", SMOKE, SMOKE, "write", "deny"],
-    ["smoke-live-read", "reader", SMOKE, LIVE, "read", "deny"],
-    ["smoke-uat-read", "reader", SMOKE, UAT, "read", "deny"],
-    ["smoke-uat-write", "writer", SMOKE, UAT, "write", "deny"],
-    ["smoke-to-live-write-denied", "writer", SMOKE, LIVE, "write", "deny"],
-    ["cross-tenant-uat-read-denied", "reader", UAT, UAT, "read", "deny", OTHER_TENANT],
-    ["cross-run-smoke-write-denied", "writer", OTHER_RUN, SMOKE, "write", "deny"],
-  ] as const satisfies readonly CaseTuple[]
-).map(makeCase);
 
 function sameScope(a: Scope, b: Scope): boolean {
   if (a.kind === "live") return b.kind === "live";
@@ -138,7 +122,7 @@ describe("verifyRoleScopedReadsAndWrites", () => {
       passed: true,
       issues: [],
       checkedCount: n,
-      counts: { tenantBoundaryDenied: 1, runBoundaryDenied: 1 },
+      counts: { tenantBoundaryDenied: 2, runBoundaryDenied: 2 },
       result: { id: ROLE_SCOPED_READS_AND_WRITES_CHECK_ID, status: "passed", checkedCount: n },
     });
     const c = res.counts;
@@ -274,13 +258,17 @@ describe("verifyRoleScopedReadsAndWrites", () => {
     }
   });
 
-  it.each(["smoke-live-read", "smoke-uat-read", "smoke-uat-write"])(
-    "requires %s denial evidence",
-    async (id) => {
-      const res = await runCheck({ cases: PASSING_CASES.filter((c) => c.id !== id) });
-      expect(res.issues).toContain("missing_workspace_boundary");
-    },
-  );
+  it.each([
+    ["smoke-live-read", "missing_workspace_boundary"],
+    ["smoke-uat-read", "missing_workspace_boundary"],
+    ["smoke-uat-write", "missing_workspace_boundary"],
+    ["uat-live-read", "missing_workspace_boundary"],
+    ["cross-tenant-write", "missing_tenant_boundary"],
+    ["cross-run-read", "missing_run_boundary"],
+  ])("requires %s denial evidence", async (id, issue) => {
+    const res = await runCheck({ cases: PASSING_CASES.filter((c) => c.id !== id) });
+    expect(res.issues).toContain(issue);
+  });
 
   it("requires allowed controls for tenant and run denials", async () => {
     const cases = PASSING_CASES.map((c) =>

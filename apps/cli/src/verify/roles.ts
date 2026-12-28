@@ -169,7 +169,7 @@ export async function verifyRoleScopedReadsAndWrites(
     ops: { ar: 0, aw: 0, dr: 0, dw: 0 },
     executionError: false,
     controls: new Set(),
-    workspaceDenials: new Set(),
+    denials: new Set(),
   };
   const validCases = collectValidCases(config, rawCases, state);
   const outcomes = await Promise.all(
