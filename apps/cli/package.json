@@ -17,11 +17,18 @@
     "NOTICE"
   ],
   "type": "module",
+  "exports": {
+    "./verify": {
+      "types": "./dist/verify/index.d.ts",
+      "import": "./dist/verify/index.js"
+    }
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "prepack": "cp ../../LICENSE ../../NOTICE . && bun build src/index.ts --outfile dist/index.js --target bun"
+    "build": "bun build src/index.ts --outfile dist/index.js --target bun && bun build src/verify/index.ts --outfile dist/verify/index.js --target bun && tsc -p tsconfig.verify.json",
+    "prepack": "cp ../../LICENSE ../../NOTICE . && bun run build"
   },
   "devDependencies": {
     "@slashsuite/smokeslash-greetings": "workspace:*",

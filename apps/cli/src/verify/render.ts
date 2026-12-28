@@ -28,6 +28,7 @@ function formatCountsLine(counts: VerifyCounts): string {
 function formatCheckLine(entry: VerifyCheckEntry): string {
   const requirement = entry.required ? "required" : "optional";
   const details: string[] = [];
+  if (entry.exemptionBlocked) details.push("exemption blocked");
   if (entry.reasonCode !== null) details.push(`reason=${entry.reasonCode}`);
   if (entry.checkedCount > 0) details.push(`checked=${entry.checkedCount}`);
   if (entry.violationCount > 0) details.push(`violations=${entry.violationCount}`);

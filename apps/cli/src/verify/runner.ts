@@ -17,14 +17,14 @@ export interface VerifyRunner {
   run(): Promise<readonly VerifyCheckResult[]> | readonly VerifyCheckResult[];
 }
 
-export const CHECK_IDS = [
+export const CHECK_IDS = Object.freeze([
   DECLARED_TABLES_AND_GRANTS_CHECK_ID,
   ROLE_SCOPED_READS_AND_WRITES_CHECK_ID,
   QUEUE_PROPAGATION_CHECK_ID,
   BASELINE_COMPARISON_CHECK_ID,
   FAKE_RECEIPT_INSPECTION_CHECK_ID,
   OWNERSHIP_CLEANUP_CHECK_ID,
-] as const;
+] as const);
 
 const DEFAULT_REGISTERED_CHECKS = CHECK_IDS.map((id) => ({ id, required: true }));
 export function createUnconfiguredRunner(
@@ -39,15 +39,6 @@ export function createUnconfiguredRunner(
         reasonCode: "adapter_not_configured",
       })),
   };
-}
-
-function readAdapterCheck(adapter: VerifyCheckAdapter): RegisteredCheck | null {
-  try {
-    if (typeof adapter !== "object" || adapter === null) return null;
-    return adapter.check;
-  } catch {
-    return null;
-  }
 }
 
 async function runAdapterSafely(
@@ -79,16 +70,21 @@ export function createAdapterRunner(adapters: readonly VerifyCheckAdapter[]): Ve
   }
   const registeredChecks: RegisteredCheck[] = [];
   const entries: { adapter: VerifyCheckAdapter; id: string }[] = [];
-  for (const adapter of adapters) {
-    const check = readAdapterCheck(adapter);
-    if (check === null || typeof check !== "object" || typeof check.id !== "string") {
-      return {
-        registeredChecks: [],
-        run: () => Promise.reject(new TypeError("Invalid check adapter")),
-      };
+  try {
+    const length = adapters.length;
+    for (let i = 0; i < length; i++) {
+      if (!Object.hasOwn(adapters, i)) throw new TypeError();
+      const adapter = adapters[i];
+      if (!adapter) throw new TypeError();
+      const { id, required } = adapter.check;
+      registeredChecks.push({ id, required });
+      entries.push({ adapter, id });
     }
-    registeredChecks.push(check);
-    entries.push({ adapter, id: check.id });
+  } catch {
+    return {
+      registeredChecks: [],
+      run: () => Promise.reject(new TypeError("Invalid check adapter")),
+    };
   }
   return {
     registeredChecks,

@@ -16,6 +16,7 @@ parts a feature needs. The first example is `domains/greetings/`.
 
 - `greetings-engine` in `engine` formats a greeting without any app or network dependency.
 - `cli` in `apps/cli` parses arguments, calls `greetings-engine` and handles terminal I/O and exit codes.
+  Its `@slashsuite/smokeslash/verify` entry point exports typed adapters and release verification for Bun hosts that supply their own evidence. See [decision 0006](docs/decisions/0006-host-verification.md).
 - `greetings-api` in `api/` reads the HTTP request, calls `greetings-engine` and returns JSON.
 - `greetings-ui` in `ui/` renders the page using `greetings-engine`. It needs no HTTP round trip.
 - `web` in `apps/web` provides the shell and routes. It mounts the public UI at
