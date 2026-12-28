@@ -1,11 +1,6 @@
-import { MemoryStore, service, type Context } from "@slashsuite/smokeslash-workspaces";
-import {
-  captureService,
-  encodeRequest,
-  MemoryCaptureStore,
-  type Provider,
-  type Target,
-} from "@slashsuite/smokeslash-capture";
+import { captureHarness } from "./harness.ts";
+import { type Context } from "@slashsuite/smokeslash-workspaces";
+import { encodeRequest, type Provider, type Target } from "@slashsuite/smokeslash-capture";
 import { calendarProvider } from "../src/index.ts";
 
 export const calendarTarget: Target = {
@@ -23,43 +18,7 @@ export async function setupCalendarCapture(
   const advance = (ms: number) => {
     currentTime += ms;
   };
-  const spaces = new MemoryStore(now);
-  const store = new MemoryCaptureStore(spaces, now);
-  const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, [
-    "sign",
-    "verify",
-  ]);
-  const options = {
-    now,
-    store: spaces,
-    replay: spaces,
-    keys: { key: () => key },
-    identity: {
-      authorize: ({ actor }: { actor: string }) =>
-        actor === "admin" ? ["inspect", "reveal"] : [actor],
-    },
-  };
-  const workspaces = service({
-    ...options,
-    application: calendarTarget.application,
-    name: "capture",
-  });
-  const sender = service({ ...options, application: calendarTarget.application, name: "sender" });
-  const api = captureService({
-    workspaces,
-    now,
-    store,
-    providers: [provider],
-    issuers: ["sender"],
-    inspectors: ["inspect"],
-    revealers: ["reveal"],
-    retentionMs: 60_000,
-  });
-  function create(t: Target) {
-    spaces.create(t, t.scope.kind === "smoke" ? now() + 200_000 : undefined);
-    for (const actor of ["admin", "inspect", "reveal"]) spaces.membership(t, actor, true);
-  }
-  create(calendarTarget);
+  const { api, sender, workspaces, create } = await captureHarness(calendarTarget, [provider], now);
   const request = {
     ...calendarTarget,
     sessionId: "session",

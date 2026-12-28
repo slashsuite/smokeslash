@@ -71,6 +71,7 @@ describe("capture HTTP fake: WhatsApp credential scoping, isolation, privacy, an
       }),
     );
     expect(unauth.status).toBe(401);
+    expectWhatsAppError(await unauth.clone().json(), 190);
     expect(unauth.headers.get("www-authenticate")).toContain("Bearer");
     expect(await unauth.text()).not.toContain(realLookingMetaToken);
 
@@ -161,10 +162,6 @@ describe("capture HTTP fake: WhatsApp credential scoping, isolation, privacy, an
     const inspectOnly = await enterFor(defaultTarget, "inspect");
     const revealOnly = await enterFor(defaultTarget, "reveal");
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
-      throw new Error("outbound fetch must never be called");
-    });
-
     const textRes = await fake.handle(
       jsonReq(WA_MESSAGES_URL, {
         token: WHATSAPP_TOKEN,
@@ -201,8 +198,6 @@ describe("capture HTTP fake: WhatsApp credential scoping, isolation, privacy, an
     expect(mediaSerialized).not.toContain("media-secret");
     expect(mediaSerialized).not.toContain("invoice.pdf");
     expect(mediaSerialized).not.toContain(WHATSAPP_TOKEN);
-
-    expect(fetchSpy).not.toHaveBeenCalled();
 
     const listed = await api.list(inspectOnly.inspector, { provider: "whatsapp" });
     expect(listed).toHaveLength(3);

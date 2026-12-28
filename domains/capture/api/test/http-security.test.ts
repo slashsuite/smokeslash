@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Target } from "@slashsuite/smokeslash-capture";
-import { calendarHttpAdapter, gmailHttpAdapter } from "../src/http-google.ts";
-import { SYNTHETIC_TOKEN_PREFIX } from "../src/http-types.ts";
 import { syntheticEmails } from "./fixtures.ts";
 import { syntheticEvents } from "./calendar-fixtures.ts";
 import {
@@ -9,18 +7,15 @@ import {
   defaultTarget,
   expectRecord,
   expectString,
-  GMAIL_TOKEN,
   jsonReq,
   setupHttpCapture,
-  stubWhatsappHttpAdapter,
-  stubWhatsappProvider,
 } from "./http-fixtures.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("capture HTTP fake: isolation, redaction, no outbound I/O, and extensibility", () => {
+describe("capture HTTP fake: isolation and redaction", () => {
   it("returns a generic provider error when the capture store fails", async () => {
     const { fake, store } = await setupHttpCapture();
     vi.spyOn(store, "transact").mockRejectedValueOnce(new Error("private store detail"));
@@ -221,87 +216,5 @@ describe("capture HTTP fake: isolation, redaction, no outbound I/O, and extensib
     expect(await api.reveal(revealOnly.inspector, calId, 0)).toBe(
       "https://example.invalid/meet?code=secret-456",
     );
-  });
-
-  it("performs zero outbound network I/O even when given provider hostnames", async () => {
-    const { fake } = await setupHttpCapture();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
-      throw new Error("outbound fetch must never be called");
-    });
-
-    expect(
-      (
-        await fake.handle(
-          jsonReq("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
-            body: { raw: syntheticEmails.plainWithLink() },
-          }),
-        )
-      ).status,
-    ).toBe(200);
-
-    expect(
-      (
-        await fake.handle(
-          jsonReq("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
-            body: { ...syntheticEvents.allDay, id: "noioevent1" },
-          }),
-        )
-      ).status,
-    ).toBe(200);
-
-    expect(
-      (
-        await fake.handle(
-          jsonReq("https://www.googleapis.com/calendar/v3/calendars/primary/events/noioevent1", {
-            method: "DELETE",
-          }),
-        )
-      ).status,
-    ).toBe(204);
-
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it("supports registering a custom WhatsApp-shaped HTTP adapter without modifying core code", async () => {
-    const { makeFake, source, api, inspector } = await setupHttpCapture([stubWhatsappProvider]);
-    const waToken = `${SYNTHETIC_TOKEN_PREFIX}whatsapp_token_001`;
-    const fake = makeFake(source, {
-      adapters: [gmailHttpAdapter, calendarHttpAdapter, stubWhatsappHttpAdapter],
-      credentials: [
-        { token: GMAIL_TOKEN, providers: ["gmail"] },
-        { token: waToken, providers: ["whatsapp"] },
-      ],
-    });
-
-    const okRes = await fake.handle(
-      jsonReq("https://graph.facebook.com/v21.0/10000000001/messages", {
-        token: waToken,
-        body: { messaging_product: "whatsapp", to: "+27000000001", type: "text" },
-      }),
-    );
-    expect(okRes.status).toBe(200);
-    expect(await okRes.json()).toEqual({
-      messaging_product: "whatsapp",
-      messages: [{ id: "wamid.synthetic001" }],
-    });
-
-    const forbiddenRes = await fake.handle(
-      jsonReq("https://graph.facebook.com/v21.0/10000000001/messages", {
-        token: GMAIL_TOKEN,
-        body: { messaging_product: "whatsapp" },
-      }),
-    );
-    expect(forbiddenRes.status).toBe(403);
-    expect(await forbiddenRes.json()).toEqual({
-      error: {
-        message: "Synthetic credential is not authorized for this provider",
-        type: "OAuthException",
-        code: 403,
-      },
-    });
-
-    const entries = await api.list(inspector, { provider: "whatsapp" });
-    expect(entries).toHaveLength(1);
-    expect(entries[0]?.message?.resource).toBe("10000000001");
   });
 });

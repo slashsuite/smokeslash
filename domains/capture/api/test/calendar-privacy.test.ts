@@ -1,35 +1,6 @@
 import { expect, it } from "vitest";
 import { setupCalendarCapture as setup, syntheticEvents } from "./calendar-fixtures.ts";
 
-it("redacts syntheticEvents.timedWithLink across serialized reply, inspector listing and replay", async () => {
-  const { api, sign, inspector, workspaces, request } = await setup();
-
-  const reply = await api.accept(
-    await sign("create", syntheticEvents.timedWithLink, { idempotencyKey: "timed-link-1" }),
-  );
-  expect(reply.kind).toBe("response");
-
-  const replay = await api.accept(
-    await sign("create", syntheticEvents.timedWithLink, { idempotencyKey: "timed-link-1" }),
-  );
-  expect(replay.kind).toBe("response");
-
-  const listed = await api.list(inspector, {});
-  for (const serialized of [
-    JSON.stringify(reply),
-    JSON.stringify(replay),
-    JSON.stringify(listed),
-  ]) {
-    expect(serialized).not.toContain("secret-456");
-    expect(serialized).not.toContain("://");
-  }
-
-  const revealer = await workspaces.enter({ ...request, actor: "reveal" });
-  expect(await api.reveal(revealer, reply.captureId, 0)).toBe(
-    "https://example.invalid/meet?code=secret-456",
-  );
-});
-
 it("never leaks private links from user-controlled fields in replies, listings or replay on create/update/cancel", async () => {
   const { api, sign, inspector, workspaces, request, advance } = await setup();
 

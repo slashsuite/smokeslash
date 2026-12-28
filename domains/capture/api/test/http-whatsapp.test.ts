@@ -282,6 +282,9 @@ describe("capture HTTP fake: WhatsApp routing, errors, and retries", () => {
       }),
     );
     expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      error: { message: "Idempotency key conflict", type: "OAuthException" },
+    });
 
     const textEntries = await api.list(inspector, {
       provider: "whatsapp",

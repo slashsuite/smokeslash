@@ -10,6 +10,7 @@ import { whatsappHttpAdapter } from "./http-whatsapp.ts";
 import {
   DEFAULT_MAX_REQUEST_BYTES,
   googleHttpError,
+  isPlainObject,
   type CaptureHttpFake,
   type CaptureHttpFakeOptions,
   type HttpErrorSpec,
@@ -32,19 +33,6 @@ const UNAUTHENTICATED_HEADERS: Readonly<Record<string, string>> = {
 type MatchedRoute = Extract<HttpRouteMatch, { kind: "matched" }>;
 
 export { createTrustedCaptureContext } from "./http-context.ts";
-
-function validateAdapters(
-  adapters: readonly HttpProviderAdapter[],
-): readonly HttpProviderAdapter[] {
-  if (adapters.length === 0) throw new Error("at least one HTTP provider adapter is required");
-  const seen = new Set<string>();
-  for (const adapter of adapters) {
-    const name = adapter.provider.trim();
-    if (!name || seen.has(name)) throw new Error("invalid or duplicate HTTP provider adapter");
-    seen.add(name);
-  }
-  return adapters;
-}
 
 function jsonResponse(
   status: number,
@@ -78,6 +66,21 @@ function replyToResponse(reply: Reply, adapter: HttpProviderAdapter): Response {
   }
   if (reply.response.status === 204 && reply.response.body === null) {
     return new Response(null, { status: 204, headers: BASE_SECURITY_HEADERS });
+  }
+  if (
+    reply.response.status === 409 &&
+    isPlainObject(reply.response.body) &&
+    typeof reply.response.body["error"] === "string"
+  ) {
+    return errorResponse(
+      {
+        status: 409,
+        code: "ALREADY_EXISTS",
+        reason: "conflict",
+        message: "Idempotency key conflict",
+      },
+      adapter,
+    );
   }
   return jsonResponse(reply.response.status, reply.response.body);
 }
@@ -259,9 +262,7 @@ async function handleMatchedRequest({
 
 export function createCaptureHttpFake(options: CaptureHttpFakeOptions): CaptureHttpFake {
   const credentials = validateCredentials(options.credentials);
-  const adapters = validateAdapters(
-    options.adapters ?? [gmailHttpAdapter, calendarHttpAdapter, whatsappHttpAdapter],
-  );
+  const adapters = [gmailHttpAdapter, calendarHttpAdapter, whatsappHttpAdapter];
   const maxRequestBytes = options.maxRequestBytes ?? DEFAULT_MAX_REQUEST_BYTES;
   if (!Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0) {
     throw new Error("invalid maxRequestBytes");
@@ -269,20 +270,23 @@ export function createCaptureHttpFake(options: CaptureHttpFakeOptions): CaptureH
 
   return {
     async handle(request: Request): Promise<Response> {
-      const credential = await authenticate(request, credentials);
-      if (!credential) {
-        return errorResponse({
-          status: 401,
-          code: "UNAUTHENTICATED",
-          reason: "authError",
-          message: "Invalid Credentials",
-          headers: UNAUTHENTICATED_HEADERS,
-        });
-      }
+      const credential = authenticate(request, credentials);
       const url = parseUrl(request.url);
+      const routed =
+        url instanceof Response ? url : resolveRoute(adapters, request.method.toUpperCase(), url);
+      if (!credential) {
+        return errorResponse(
+          {
+            status: 401,
+            code: "UNAUTHENTICATED",
+            reason: "authError",
+            message: "Invalid Credentials",
+            headers: UNAUTHENTICATED_HEADERS,
+          },
+          routed instanceof Response ? undefined : routed.adapter,
+        );
+      }
       if (url instanceof Response) return url;
-
-      const routed = resolveRoute(adapters, request.method.toUpperCase(), url);
       if (routed instanceof Response) return routed;
       if (!credential.providers.has(routed.match.provider)) {
         return errorResponse(

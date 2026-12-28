@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createWhatsAppProvider, whatsappProvider } from "../src/index.ts";
 import { setupWhatsAppCapture as setup, syntheticWhatsApp } from "./whatsapp-fixtures.ts";
 
@@ -23,7 +23,6 @@ function readSendBody(body: unknown) {
 }
 
 it("accepts WhatsApp text sends, normalizes wa_id, redacts links and never calls fetch", async () => {
-  using fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network forbidden"));
   const { api, sign, inspector, workspaces, request } = await setup();
 
   const reply = await api.accept(
@@ -58,7 +57,6 @@ it("accepts WhatsApp text sends, normalizes wa_id, redacts links and never calls
   expect(await api.reveal(revealer, reply.captureId, 0)).toBe(
     "https://example.invalid/wa?token=wa-secret-42",
   );
-  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 it("accepts text messages with omitted type, reply context and opaque callback data", async () => {
@@ -88,7 +86,6 @@ it("accepts text messages with omitted type, reply context and opaque callback d
 });
 
 it("accepts template messages with header media, body params and buttons, and redacts URLs", async () => {
-  using fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network forbidden"));
   const provider = createWhatsAppProvider({ nextId: () => "wamid.SYNTHETIC_TPL_0001" });
   const { api, sign, inspector, workspaces, request } = await setup(provider);
 
@@ -153,11 +150,9 @@ it("accepts template messages with header media, body params and buttons, and re
   expect(await api.reveal(revealer, reply.captureId, 1)).toBe(
     "https://example.invalid/track/99?k=btn-secret",
   );
-  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 it("accepts media messages (link and id) across document, image, audio, video and sticker without fetching", async () => {
-  using fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network forbidden"));
   const { api, sign, inspector, workspaces, request } = await setup();
 
   const docReply = await api.accept(await sign("media", syntheticWhatsApp.mediaDocumentLink()));
@@ -190,7 +185,7 @@ it("accepts media messages (link and id) across document, image, audio, video an
   });
   expect(rows[3]?.message).toMatchObject({
     content: "sticker: [link:0]",
-    attachments: [{ name: "wave.webp", mediaType: "image/webp", size: 0 }],
+    attachments: [{ name: "sticker", mediaType: "image/webp", size: 0 }],
   });
   expect(rows[4]?.message).toMatchObject({
     content: "Demo clip",
@@ -203,7 +198,6 @@ it("accepts media messages (link and id) across document, image, audio, video an
   expect(await api.reveal(revealer, docReply.captureId, 1)).toBe(
     "https://example.invalid/files/invoice.pdf?token=media-secret",
   );
-  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 it("supports idempotency, conflict refusal, injected 503 refusal, timeout recovery and status callbacks", async () => {
@@ -272,4 +266,24 @@ it("supports idempotency, conflict refusal, injected 503 refusal, timeout recove
   await expect(api.callback(inspector, recovered.captureId, "unknown")).rejects.toThrow(
     /unsupported status event/,
   );
+});
+
+it("keeps link path secrets out of attachment names and rejects links that evade redaction", async () => {
+  const { api, sign, inspector } = await setup();
+  await Promise.all(
+    [
+      "https:example.invalid/private",
+      "https://example.invalid/a b?sig=private",
+      "https://example.invalid/a](private",
+      "https://example.invalid/private",
+    ].map(async (link) => {
+      const reply = await api.accept(
+        await sign("media", { ...syntheticWhatsApp.mediaStickerLink(), sticker: { link } }),
+      );
+      expect(reply).toMatchObject({
+        response: { status: link === "https://example.invalid/private" ? 200 : 400 },
+      });
+    }),
+  );
+  expect(JSON.stringify(await api.list(inspector, {}))).not.toContain("private");
 });

@@ -1,10 +1,5 @@
-import type {
-  Capture,
-  CaptureRequest,
-  Decision,
-  Provider,
-  ProviderResponse,
-} from "@slashsuite/smokeslash-capture";
+import { isRecord, googleError } from "./shared.ts";
+import type { Capture, CaptureRequest, Decision, Provider } from "@slashsuite/smokeslash-capture";
 import { decodeBase64Url, isValidEmailAddress, parseMimeMessage } from "./mime.ts";
 
 const GMAIL_ID = /^[0-9a-f]{16}$/;
@@ -36,27 +31,6 @@ export type GmailProviderOptions = Readonly<{
   nextId?: () => string;
 }>;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function gmailError(
-  code: number,
-  status: string,
-  reason: string,
-  message: string,
-): ProviderResponse {
-  const body: GmailErrorBody = {
-    error: {
-      code,
-      message,
-      errors: [{ message, domain: "global", reason }],
-      status,
-    },
-  };
-  return { status: code, body };
-}
-
 function reject(
   code: number,
   status: string,
@@ -66,7 +40,7 @@ function reject(
   return {
     accepted: false,
     reason: message,
-    response: gmailError(code, status, reason, message),
+    response: googleError(code, status, reason, message),
   };
 }
 
@@ -185,7 +159,7 @@ export function createGmailProvider(options: GmailProviderOptions = {}): Provide
   return {
     name: "gmail",
     operations: ["send"],
-    refusal: gmailError(503, "UNAVAILABLE", "backendError", "Backend Error"),
+    refusal: googleError(503, "UNAVAILABLE", "backendError", "Backend Error"),
     handle(operation, request, history) {
       if (operation !== "send") {
         return reject(400, "INVALID_ARGUMENT", "invalidArgument", "Unsupported operation");

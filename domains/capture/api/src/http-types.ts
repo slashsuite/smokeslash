@@ -1,3 +1,5 @@
+import { googleError, isRecord as isPlainObject } from "./shared.ts";
+export { isPlainObject };
 import type { CaptureService } from "@slashsuite/smokeslash-capture";
 
 export const SYNTHETIC_TOKEN_PREFIX = "smokeslash_synthetic_";
@@ -73,7 +75,7 @@ export type CaptureHttpFakeOptions = Readonly<{
   capture: Pick<CaptureService, "accept">;
   context: TrustedCaptureContext;
   credentials: readonly SyntheticCredential[];
-  adapters?: readonly HttpProviderAdapter[];
+
   maxRequestBytes?: number;
 }>;
 
@@ -81,22 +83,8 @@ export type CaptureHttpFake = Readonly<{
   handle(request: Request): Promise<Response>;
 }>;
 
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function googleHttpError(error: HttpErrorSpec): Readonly<{ status: number; body: unknown }> {
-  return {
-    status: error.status,
-    body: {
-      error: {
-        code: error.status,
-        message: error.message,
-        errors: [{ message: error.message, domain: "global", reason: error.reason }],
-        status: error.code,
-      },
-    },
-  };
+export function googleHttpError(error: HttpErrorSpec) {
+  return googleError(error.status, error.code, error.reason, error.message);
 }
 
 export function decodePathSegment(raw: string, label: string): string | HttpErrorSpec {

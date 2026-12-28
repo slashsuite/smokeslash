@@ -1,0 +1,32 @@
+import { createHash } from "node:crypto";
+import { expect, it } from "vitest";
+import { parseMimeMessage } from "../src/mime.ts";
+
+it("matches whole MIME boundaries and retains headerless nested text", () => {
+  const message = [
+    "To: a@example.invalid",
+    "Content-Type: multipart/mixed; boundary=mix",
+    "",
+    "--mix",
+    "Content-Type: multipart/alternative; boundary=mix-alt",
+    "",
+    "--mix-alt",
+    "",
+    "hello --mix world",
+    "--mix-alt--",
+    "--mix--",
+  ].join("\r\n");
+  expect(parseMimeMessage(Buffer.from(message))).toMatchObject({ content: "hello --mix world" });
+});
+
+it("preserves quoted filenames and raw binary attachment bytes", () => {
+  const header = Buffer.from(
+    'To: a@example.invalid\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: binary\r\nContent-Disposition: attachment; filename="a;b.pdf"\r\n\r\n',
+  );
+  const bytes = Buffer.from([255, 254]);
+  expect(parseMimeMessage(Buffer.concat([header, bytes]))).toMatchObject({
+    attachments: [
+      { name: "a;b.pdf", size: 2, sha256: createHash("sha256").update(bytes).digest("hex") },
+    ],
+  });
+});

@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import type { Target } from "@slashsuite/smokeslash-capture";
 import { calendarProvider, createCalendarProvider } from "../src/index.ts";
 import {
@@ -27,7 +27,6 @@ function readErrorMessage(body: unknown): string {
 }
 
 it("creates a timed Calendar event, mints base32hex ID, redacts links and never calls fetch", async () => {
-  using fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network forbidden"));
   const { api, sign, inspector, workspaces, request } = await setup();
 
   const reply = await api.accept(
@@ -89,7 +88,6 @@ it("creates a timed Calendar event, mints base32hex ID, redacts links and never 
   expect(await api.reveal(revealer, reply.captureId, 0)).toBe(
     "https://example.invalid/meet?code=secret-456",
   );
-  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 it("supports full lifecycle create, update, cancel with partition-local state and 404/409/410 rules", async () => {

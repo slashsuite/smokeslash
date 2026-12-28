@@ -50,6 +50,8 @@ export function decodeBase64Url(value: string, maxBytes?: number): Base64UrlResu
 }
 
 function splitHeaderBody(raw: string): { head: string; body: string } {
+  if (raw.startsWith("\r\n") || raw.startsWith("\n"))
+    return { head: "", body: raw.replace(/^\r?\n/, "") };
   const crlf = raw.indexOf("\r\n\r\n");
   const lf = raw.indexOf("\n\n");
   if (crlf !== -1 && (lf === -1 || crlf < lf)) {
@@ -64,7 +66,9 @@ function splitHeaderBody(raw: string): { head: string; body: string } {
 function parseHeaders(rawHead: string): Map<string, string[]> | null {
   const headers = new Map<string, string[]>();
   if (!rawHead.trim()) return headers;
-  const unfolded = rawHead.replace(/\r?\n[ \t]+/g, " ");
+  const unfolded = Buffer.from(rawHead, "latin1")
+    .toString("utf8")
+    .replace(/\r?\n[ \t]+/g, " ");
   for (const line of unfolded.split(/\r?\n/)) {
     if (!line) continue;
     const colon = line.indexOf(":");
@@ -79,7 +83,7 @@ function parseHeaders(rawHead: string): Map<string, string[]> | null {
   return headers;
 }
 
-function splitCommaAddresses(value: string): string[] {
+function splitUnquoted(value: string, separator: string): string[] {
   const parts: string[] = [];
   let current = "";
   let inQuotes = false;
@@ -94,7 +98,7 @@ function splitCommaAddresses(value: string): string[] {
     } else if (ch === '"') {
       inQuotes = !inQuotes;
       current += ch;
-    } else if (ch === "," && !inQuotes) {
+    } else if (ch === separator && !inQuotes) {
       parts.push(current);
       current = "";
     } else {
@@ -118,7 +122,7 @@ function extractAddress(entry: string): string | null {
 function parseAddressHeader(values: readonly string[]): string[] | null {
   const out: string[] = [];
   for (const value of values) {
-    for (const part of splitCommaAddresses(value)) {
+    for (const part of splitUnquoted(value, ",")) {
       if (!part.trim()) continue;
       const addr = extractAddress(part);
       if (!addr) return null;
@@ -129,7 +133,7 @@ function parseAddressHeader(values: readonly string[]): string[] | null {
 }
 
 function parseParams(header: string): { value: string; params: Map<string, string> } {
-  const [first = "", ...rest] = header.split(";");
+  const [first = "", ...rest] = splitUnquoted(header, ";");
   const params = new Map<string, string>();
   for (const segment of rest) {
     const eq = segment.indexOf("=");
@@ -165,7 +169,7 @@ function decodeTransferBody(body: string, encoding: string): Uint8Array {
     return Uint8Array.from(Buffer.from(compact, "base64"));
   }
   if (enc === "quoted-printable") return decodeQuotedPrintable(body);
-  return new TextEncoder().encode(body);
+  return Buffer.from(body, "latin1");
 }
 
 type CollectedParts = {
@@ -181,14 +185,22 @@ function collectMultipart(
   depth: number,
 ): void {
   const delimiter = `--${boundary}`;
-  const segments = body.split(delimiter).slice(1);
-  for (const segment of segments) {
-    if (segment.startsWith("--")) break;
-    const trimmed = segment.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
-    const { head, body: partBody } = splitHeaderBody(trimmed);
-    const headers = parseHeaders(head);
-    if (!headers) continue;
-    collectEntity(headers, partBody, out, depth + 1);
+  let start: number | undefined;
+  for (const line of body.matchAll(/^--[^\r\n]*/gm)) {
+    const marker = line[0].trimEnd();
+    if (marker !== delimiter && marker !== delimiter + "--") continue;
+    const previous = start;
+    start = line.index + line[0].length;
+    if (previous !== undefined) {
+      const segment = body
+        .slice(previous, line.index)
+        .replace(/^\r?\n/, "")
+        .replace(/\r?\n$/, "");
+      const { head, body: partBody } = splitHeaderBody(segment);
+      const headers = parseHeaders(head);
+      if (headers) collectEntity(headers, partBody, out, depth + 1);
+    }
+    if (marker !== delimiter) break;
   }
 }
 
@@ -285,7 +297,7 @@ function formatContent(subject: string, collected: CollectedParts): string {
 }
 
 export function parseMimeMessage(bytes: Uint8Array): ParsedEmail | { error: string } {
-  const raw = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  const raw = Buffer.from(bytes).toString("latin1");
   const { head, body } = splitHeaderBody(raw);
   const headers = parseHeaders(head);
   if (!headers) return { error: "Malformed RFC 2822 headers" };

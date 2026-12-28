@@ -67,6 +67,9 @@ function parseHttpUrl(value: unknown): string | MediaValidationError {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return { code: 131009, details: "Media 'link' must use http or https protocol" };
   }
+  if (!/^https?:\/\//i.test(value) || /[\s<>"]|\]\(/.test(value)) {
+    return { code: 131009, details: "Invalid media link" };
+  }
   return value;
 }
 
@@ -88,9 +91,7 @@ function deriveName(
 ): string {
   if (filename !== undefined) return filename;
   if (sourceKind === "id") return `${mediaType}-${sourceValue}`;
-  const pathname = new URL(sourceValue).pathname;
-  const segment = pathname.split("/").findLast((part) => part.length > 0);
-  return segment && segment.length <= MAX_FILENAME_LENGTH ? segment : mediaType;
+  return mediaType;
 }
 
 function validateSource(

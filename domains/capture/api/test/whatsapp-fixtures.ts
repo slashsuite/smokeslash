@@ -1,11 +1,6 @@
-import { MemoryStore, service, type Context } from "@slashsuite/smokeslash-workspaces";
-import {
-  captureService,
-  encodeRequest,
-  MemoryCaptureStore,
-  type Provider,
-  type Target,
-} from "@slashsuite/smokeslash-capture";
+import { captureHarness } from "./harness.ts";
+import { type Context } from "@slashsuite/smokeslash-workspaces";
+import { encodeRequest, type Provider, type Target } from "@slashsuite/smokeslash-capture";
 import { whatsappProvider } from "../src/whatsapp.ts";
 
 const whatsappTarget: Target = {
@@ -17,43 +12,11 @@ const whatsappTarget: Target = {
 const fixedNow = () => 1_735_236_000_000;
 
 export async function setupWhatsAppCapture(provider: Provider = whatsappProvider) {
-  const spaces = new MemoryStore(fixedNow);
-  const store = new MemoryCaptureStore(spaces, fixedNow);
-  const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, [
-    "sign",
-    "verify",
-  ]);
-  const options = {
-    now: fixedNow,
-    store: spaces,
-    replay: spaces,
-    keys: { key: () => key },
-    identity: {
-      authorize: ({ actor }: { actor: string }) =>
-        actor === "admin" ? ["inspect", "reveal"] : [actor],
-    },
-  };
-  const workspaces = service({
-    ...options,
-    application: whatsappTarget.application,
-    name: "capture",
-  });
-  const sender = service({ ...options, application: whatsappTarget.application, name: "sender" });
-  const api = captureService({
-    workspaces,
-    now: fixedNow,
-    store,
-    providers: [provider],
-    issuers: ["sender"],
-    inspectors: ["inspect"],
-    revealers: ["reveal"],
-    retentionMs: 60_000,
-  });
-  function create(t: Target) {
-    spaces.create(t, t.scope.kind === "smoke" ? fixedNow() + 200_000 : undefined);
-    for (const actor of ["admin", "inspect", "reveal"]) spaces.membership(t, actor, true);
-  }
-  create(whatsappTarget);
+  const { api, sender, workspaces, create } = await captureHarness(
+    whatsappTarget,
+    [provider],
+    fixedNow,
+  );
   const request = { ...whatsappTarget, sessionId: "session", requestId: "request", actor: "admin" };
   const inspector = await workspaces.enter(request);
   const source = await sender.enter(request);

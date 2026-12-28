@@ -1,3 +1,4 @@
+export { isRecord } from "./shared.ts";
 import type { Decision, ProviderResponse } from "@slashsuite/smokeslash-capture";
 
 export type WhatsAppMediaType = "image" | "document" | "audio" | "video" | "sticker";
@@ -66,10 +67,6 @@ export type WhatsAppAttachment = Readonly<{
   size: number;
   sha256: string;
 }>;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function randomBase64Url(byteLength: number): string {
   const bytes = new Uint8Array(byteLength);

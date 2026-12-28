@@ -1,3 +1,4 @@
+import { isRecord } from "./shared.ts";
 import { isValidEmailAddress } from "./mime.ts";
 import type {
   CalendarAttendeeResponse,
@@ -23,10 +24,6 @@ type ParsedPoint = Readonly<{
   ms: number;
   value: CalendarEventDateTime;
 }>;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isValidCalendarId(value: string): boolean {
   return value === "primary" || isValidEmailAddress(value.toLowerCase());

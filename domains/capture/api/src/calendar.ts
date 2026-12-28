@@ -1,21 +1,14 @@
-import type {
-  Capture,
-  CaptureRequest,
-  Decision,
-  Provider,
-  ProviderResponse,
-} from "@slashsuite/smokeslash-capture";
+import { isRecord, googleError } from "./shared.ts";
+import type { Capture, CaptureRequest, Decision, Provider } from "@slashsuite/smokeslash-capture";
 import { isValidEmailAddress } from "./mime.ts";
 import type {
   CalendarAttendeeResponse,
-  CalendarErrorBody,
   CalendarEventDateTime,
   CalendarEventResponse,
   CalendarProviderOptions,
   ValidatedEventInput,
 } from "./calendar-types.ts";
 import {
-  isRecord,
   isValidEventId,
   parseCreateResource,
   parseEventResource,
@@ -33,23 +26,6 @@ type EventRecord = Readonly<{
   summary?: string;
 }>;
 
-function calendarError(
-  code: number,
-  status: string,
-  reason: string,
-  message: string,
-): ProviderResponse {
-  const body: CalendarErrorBody = {
-    error: {
-      code,
-      message,
-      errors: [{ message, domain: "global", reason }],
-      status,
-    },
-  };
-  return { status: code, body };
-}
-
 function reject(
   code: number,
   status: string,
@@ -59,7 +35,7 @@ function reject(
   return {
     accepted: false,
     reason: message,
-    response: calendarError(code, status, reason, message),
+    response: googleError(code, status, reason, message),
   };
 }
 
@@ -293,7 +269,7 @@ export function createCalendarProvider(options: CalendarProviderOptions = {}): P
   return {
     name: "calendar",
     operations: ["create", "update", "cancel"],
-    refusal: calendarError(503, "UNAVAILABLE", "backendError", "Backend Error"),
+    refusal: googleError(503, "UNAVAILABLE", "backendError", "Backend Error"),
     handle(operation, request, history, now) {
       const events = reconstructState(history);
       if (operation === "create") {
