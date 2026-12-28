@@ -49,6 +49,8 @@ function Workspaces() {
               state={state}
               menu={
                 <Select
+                  // Mount at full contrast instead of fading from disabled opacity.
+                  key={hydrated ? "ready" : "pending"}
                   disabled={!hydrated}
                   aria-label="Workspace"
                   value={choice}
@@ -65,7 +67,7 @@ function Workspaces() {
                 />
               }
             />
-            <Button disabled={!hydrated} onClick={() => setOpened(Math.floor(performance.now()))}>
+            <Button busy={!hydrated} onClick={() => setOpened(Math.floor(performance.now()))}>
               Review inspection
             </Button>
             {opened !== undefined && (

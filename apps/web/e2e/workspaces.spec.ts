@@ -97,6 +97,29 @@ for (const width of [360, 640]) {
   });
 }
 
+test("workspace controls keep contrast through hydration", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 800 });
+  // Freeze each control where its disabled-to-enabled fade fell below 4.5:1.
+  await page.addInitScript(() => {
+    document.addEventListener("transitionrun", (event) => {
+      const control = event.target;
+      if (!(control instanceof HTMLButtonElement || control instanceof HTMLSelectElement)) return;
+      const fraction = control instanceof HTMLSelectElement ? 0.1 : 0.3;
+      for (const animation of control.getAnimations()) {
+        const duration = animation.effect?.getTiming().duration;
+        if (typeof duration === "number" && duration > 0) {
+          animation.pause();
+          animation.currentTime = duration * fraction;
+        }
+      }
+    });
+  });
+  await page.goto("/workspaces");
+  await expect(page.getByRole("combobox", { name: "Workspace" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Review inspection" })).toBeEnabled();
+  await accessible(page);
+});
+
 test("a thirty-day rehearsal survives the browser timer limit", async ({ page }) => {
   await page.clock.install();
   await page.goto("/workspaces");
