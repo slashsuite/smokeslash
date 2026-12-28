@@ -53,10 +53,7 @@ test("the clean release tarball supports a typed standalone host and the bin", (
   ).trim();
   const tarball = join(destination, archive);
   const entries = run(root, "tar", "tzf", tarball).trim().split("\n");
-  for (const entry of entries)
-    expect(entry).toMatch(
-      /^package\/(LICENSE|NOTICE|README\.md|package\.json|lifecycle\.sql|index\.js|verify\/[a-z-]+\.(js|d\.ts)|domains\/(workspaces\/(engine|postgres|ui)|capture\/(engine|api))\/src\/[a-z-]+\.(js|d\.ts))$/,
-    );
+  checkInventory(entries);
   process.stdout.write(
     archive +
       " " +
@@ -111,7 +108,7 @@ test("the clean release tarball supports a typed standalone host and the bin", (
       }),
     );
     run(cwd, "bun", "install", "--ignore-scripts");
-    for (const name of ["host", "postgres"]) {
+    for (const name of ui === "0.19.0" ? ["host", "postgres"] : ["host"]) {
       writeFileSync(
         join(cwd, name + ".ts"),
         readFileSync(join(import.meta.dirname, name + ".txt")),
@@ -146,3 +143,34 @@ const run = (cwd: string, cmd: string, ...args: string[]) =>
     encoding: "utf8",
     env: { ...process.env, PATH: path },
   });
+
+function checkInventory(entries: string[]) {
+  const allowed = [
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "package.json",
+    "lifecycle.sql",
+    "index.js",
+    "verify/index.js",
+  ];
+  for (const name of "baseline cleanup command grants-parse grants index model queue receipts render roles-eval roles-parse roles runner scope types validate".split(
+    " ",
+  ))
+    allowed.push("verify/" + name + ".d.ts");
+  const modules = {
+    "workspaces/engine": "index store",
+    "workspaces/postgres": "index policy",
+    "workspaces/ui": "index",
+    "capture/engine": "index memory redact types",
+    "capture/api":
+      "calendar-types calendar-validate calendar gmail http-auth http-context http-google http-types http-whatsapp http index mime shared whatsapp-media whatsapp-template whatsapp-types whatsapp",
+  };
+  for (const [domain, names] of Object.entries(modules)) {
+    for (const name of names.split(" ")) {
+      const modulePath = "domains/" + domain + "/src/" + name;
+      allowed.push(modulePath + ".js", modulePath + ".d.ts");
+    }
+  }
+  expect(entries.toSorted()).toEqual(allowed.map((file) => "package/" + file).toSorted());
+}

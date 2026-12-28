@@ -1,12 +1,10 @@
-import { copyFileSync, writeFileSync, readFileSync } from "node:fs";
-import { dirname, relative } from "node:path";
+import { copyFileSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, relative, sep } from "node:path";
 import manifest from "./package.json";
 
 import distribution from "./publish.json";
 import config from "./tsconfig.package.json";
-import { realpathSync } from "node:fs";
 
-// Only compile the domain public entry points, even if a private layout changes.
 const entries = [
   require.resolve("@slashsuite/smokeslash-workspaces"),
   require.resolve("@slashsuite/smokeslash-workspaces-postgres"),
@@ -19,7 +17,6 @@ for (const entry of entries) {
     throw new Error("Unexpected public entry: " + entry);
 }
 
-// Keep a single ESM graph, including in declarations.
 for (const file of new Bun.Glob("dist/**/*.ts").scanSync(".")) {
   rewrite(file);
 }
@@ -34,7 +31,7 @@ function rewrite(file: string) {
       .replace(
         /"@slashsuite\/smokeslash-(workspaces|capture)"/g,
         (_, domain: string) =>
-          `"${relative(dirname(file), `dist/domains/${domain}/engine/src/index.js`)}"`,
+          `"${relative(dirname(file), `dist/domains/${domain}/engine/src/index.js`).split(sep).join("/")}"`,
       )
       .replace(/(from "\.[^"]+)\.ts"/g, '$1.js"'),
   );

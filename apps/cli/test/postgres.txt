@@ -2,20 +2,44 @@ import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { postgresStore } from "@slashsuite/smokeslash/workspaces/postgres";
 import assert from "node:assert/strict";
-const url=process.env.SMOKESLASH_TEST_DATABASE_URL;
+const url = process.env.SMOKESLASH_TEST_DATABASE_URL;
 assert(url);
-const client=new SQL(url,{max:1});
+const client = new SQL(url, { max: 1 });
 try {
-  const schema="pack_"+crypto.randomUUID().replaceAll("-","");
-  await client.unsafe("CREATE SCHEMA "+schema);
+  const schema = "pack_" + crypto.randomUUID().replaceAll("-", "");
+  await client.unsafe("CREATE SCHEMA " + schema);
   try {
-    await client.unsafe("SET search_path TO "+schema);
-    await client.unsafe(await Bun.file(new URL(import.meta.resolve("@slashsuite/smokeslash/workspaces/postgres/lifecycle.sql"))).text()).simple();
-    const db=drizzle(client);
-    const store=postgresStore({db,admin:db,records:{
-      async insert(){},async select(){return []},async remove(){return {deleted:0,done:true}}
-    }});
-    await store.create({application:"app",tenant:"one",scope:{kind:"uat",workspaceId:"box"}});
-    assert.equal((await client`select * from smokeslash_workspace`).length,1);
-  } finally { await client.unsafe("DROP SCHEMA "+schema+" CASCADE"); }
-} finally { await client.close(); }
+    await client.unsafe("SET search_path TO " + schema);
+    await client
+      .unsafe(
+        await Bun.file(
+          new URL(import.meta.resolve("@slashsuite/smokeslash/workspaces/postgres/lifecycle.sql")),
+        ).text(),
+      )
+      .simple();
+    const db = drizzle(client);
+    const store = postgresStore({
+      db,
+      admin: db,
+      records: {
+        async insert() {},
+        async select() {
+          return [];
+        },
+        async remove() {
+          return { deleted: 0, done: true };
+        },
+      },
+    });
+    await store.create({
+      application: "app",
+      tenant: "one",
+      scope: { kind: "uat", workspaceId: "box" },
+    });
+    assert.equal((await client`select * from smokeslash_workspace`).length, 1);
+  } finally {
+    await client.unsafe("DROP SCHEMA " + schema + " CASCADE");
+  }
+} finally {
+  await client.close();
+}
