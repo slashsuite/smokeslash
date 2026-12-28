@@ -23,6 +23,7 @@ export interface RoleEvalState {
   ops: { ar: number; aw: number; dr: number; dw: number };
   executionError: boolean;
   controls: Set<string>;
+  workspaceReads: Set<string>;
 }
 
 export const emptyRoleCounts = (totalCases = 0): MutableRoleCounts => ({
@@ -61,12 +62,32 @@ function isRunBoundary(config: ParsedRoleConfig, c: RoleScopedProbeCase): boolea
   return hasRun && c.actorScope.runId !== c.targetScope.runId;
 }
 
+function recordWorkspaceRead(
+  config: ParsedRoleConfig,
+  c: RoleScopedProbeCase,
+  state: RoleEvalState,
+): void {
+  const tenant = config.tenant;
+  const { live, uat, smoke: registered } = config.workspaces;
+  if (
+    c.operation === "read" &&
+    c.actorTenant === tenant &&
+    c.targetTenant === tenant &&
+    scopesEqual(c.actorScope, registered) &&
+    (scopesEqual(c.targetScope, live) || scopesEqual(c.targetScope, uat)) &&
+    state.controls.has(caseSig({ ...c, targetScope: registered }))
+  ) {
+    state.workspaceReads.add(c.targetScope.kind);
+  }
+}
+
 function recordBoundary(
   config: ParsedRoleConfig,
   c: RoleScopedProbeCase,
   state: RoleEvalState,
 ): void {
   const tenant = config.tenant;
+  recordWorkspaceRead(config, c, state);
   if (
     isTenantBoundary(config, c) &&
     state.controls.has(caseSig({ ...c, actorTenant: tenant, targetTenant: tenant }))
@@ -205,6 +226,7 @@ export function appendCompleteness(state: RoleEvalState): void {
     [c.smokeAllowed === 0 || c.smokeDenied === 0, "incomplete_smoke_coverage"],
     [ops.ar === 0 || ops.aw === 0 || ops.dr === 0 || ops.dw === 0, "incomplete_operation_coverage"],
     [c.tenantBoundaryDenied === 0, "missing_tenant_boundary"],
+    [state.workspaceReads.size !== 2, "missing_workspace_boundary"],
     [c.runBoundaryDenied === 0, "missing_run_boundary"],
   ];
   for (const [missing, issue] of checks) if (missing) state.issues.push(issue);

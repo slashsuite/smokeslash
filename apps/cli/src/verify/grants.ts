@@ -83,23 +83,10 @@ export type GrantsIssueCode =
   | "exempted_table_write_grant"
   | "missing_required_privilege"
   | "unexpected_privilege";
-export interface GrantsCheckCounts {
-  readonly declared: number;
-  readonly observed: number;
-  readonly matched: number;
-  readonly missing: number;
-  readonly undeclared: number;
-  readonly duplicate: number;
-  readonly roleViolations: number;
-  readonly rlsViolations: number;
-  readonly privilegeViolations: number;
-  readonly malformed: number;
-}
 export interface GrantsCheckEvaluation {
   readonly passed: boolean;
   readonly checkedCount: number;
   readonly violationCount: number;
-  readonly counts: GrantsCheckCounts;
   readonly issues: readonly GrantsIssueCode[];
   readonly result: VerifyCheckResult;
 }
@@ -107,18 +94,15 @@ export interface GrantsCheckEvaluation {
 type Dec = DeclaredTableRequirement;
 type Obs = TableGrantsEvidence;
 type Role = RuntimeRoleEvidence;
-type MutableCounts = { -readonly [K in keyof GrantsCheckCounts]: number };
-type State = { counts: MutableCounts; issues: GrantsIssueCode[] };
-
-const add = (s: State, code: GrantsIssueCode, k?: keyof MutableCounts): void => {
-  if (k) s.counts[k] += 1;
+type State = { issues: GrantsIssueCode[] };
+const add = (s: State, code: GrantsIssueCode): void => {
   s.issues.push(code);
 };
 
 function checkForbidden(kind: DeclaredTableKind, p: TablePrivilege, s: State): boolean {
-  if (p === "TRUNCATE") return (add(s, "forbidden_truncate_grant", "privilegeViolations"), true);
+  if (p === "TRUNCATE") return (add(s, "forbidden_truncate_grant"), true);
   if (kind !== "exempted" || p === "SELECT") return false;
-  return (add(s, "exempted_table_write_grant", "privilegeViolations"), true);
+  return (add(s, "exempted_table_write_grant"), true);
 }
 
 function finish(
@@ -136,7 +120,6 @@ function finish(
     passed: violationCount === 0,
     checkedCount,
     violationCount,
-    counts: s.counts,
     issues: s.issues,
     result,
   };
@@ -148,25 +131,22 @@ function indexDeclared(raw: unknown, s: State): Map<string, Dec> {
   if (raw.length === 0) return (add(s, "empty_declarations"), byKey);
   for (const item of raw) {
     const parsed = parseDeclared(item);
-    if (!parsed) add(s, "malformed_declaration", "malformed");
-    else if (byKey.has(tKey(parsed.schema, parsed.table)))
-      add(s, "duplicate_declared_table", "duplicate");
+    if (!parsed) add(s, "malformed_declaration");
+    else if (byKey.has(tKey(parsed.schema, parsed.table))) add(s, "duplicate_declared_table");
     else {
       byKey.set(tKey(parsed.schema, parsed.table), parsed);
       for (const p of parsed.allowedPrivileges) checkForbidden(parsed.kind, p, s);
     }
   }
-  s.counts.declared = byKey.size;
   return byKey;
 }
 
 function inspectRole(raw: unknown, expected: string | undefined, s: State): Role | null {
   const r = parseRole(raw);
-  if (!r) return (add(s, "malformed_runtime_role", "malformed"), null);
-  if (expected !== undefined && r.name !== expected)
-    add(s, "runtime_role_mismatch", "roleViolations");
+  if (!r) return (add(s, "malformed_runtime_role"), null);
+  if (expected !== undefined && r.name !== expected) add(s, "runtime_role_mismatch");
   for (const bad of [r.isSuperuser, r.bypassRls, r.canCreateSchema, r.canAssumeElevatedRole]) {
-    if (bad) add(s, "unsafe_runtime_role", "roleViolations");
+    if (bad) add(s, "unsafe_runtime_role");
   }
   return r;
 }
@@ -174,24 +154,20 @@ function inspectRole(raw: unknown, expected: string | undefined, s: State): Role
 function comparePrivs(dec: Dec, obs: Obs, s: State): void {
   const allowed = new Set<TablePrivilege>(dec.allowedPrivileges);
   const effective = new Set<TablePrivilege>(obs.effectivePrivileges);
-  for (const p of allowed)
-    if (!effective.has(p)) add(s, "missing_required_privilege", "privilegeViolations");
+  for (const p of allowed) if (!effective.has(p)) add(s, "missing_required_privilege");
   for (const p of effective) {
-    if (!checkForbidden(dec.kind, p, s) && !allowed.has(p))
-      add(s, "unexpected_privilege", "privilegeViolations");
+    if (!checkForbidden(dec.kind, p, s) && !allowed.has(p)) add(s, "unexpected_privilege");
   }
 }
 
 function compareTable(dec: Dec, obs: Obs, role: Role | null, s: State): void {
-  const before = s.issues.length;
-  if (role && obs.ownerRole === role.name) add(s, "runtime_role_owns_table", "roleViolations");
+  if (role && obs.ownerRole === role.name) add(s, "runtime_role_owns_table");
   if (dec.kind === "protected") {
-    if (!obs.rlsEnabled) add(s, "rls_not_enabled", "rlsViolations");
-    if (!obs.forceRls) add(s, "rls_not_forced", "rlsViolations");
-    if (!obs.hasRestrictivePolicy) add(s, "missing_restrictive_policy", "rlsViolations");
+    if (!obs.rlsEnabled) add(s, "rls_not_enabled");
+    if (!obs.forceRls) add(s, "rls_not_forced");
+    if (!obs.hasRestrictivePolicy) add(s, "missing_restrictive_policy");
   }
   comparePrivs(dec, obs, s);
-  if (s.issues.length === before) s.counts.matched += 1;
 }
 
 function inspectTables(
@@ -202,42 +178,28 @@ function inspectTables(
 ): void {
   const seen = new Set<string>();
   const matched = new Set<string>();
-  s.counts.observed = rawTables.length;
   for (const raw of rawTables) {
     const obs = parseTable(raw);
-    if (!obs) add(s, "malformed_table_evidence", "malformed");
-    else if (seen.has(tKey(obs.schema, obs.table))) add(s, "duplicate_table_evidence", "duplicate");
+    if (!obs) add(s, "malformed_table_evidence");
+    else if (seen.has(tKey(obs.schema, obs.table))) add(s, "duplicate_table_evidence");
     else {
       const key = tKey(obs.schema, obs.table);
       seen.add(key);
       const dec = byKey.get(key);
-      if (!dec) add(s, "undeclared_table_evidence", "undeclared");
+      if (!dec) add(s, "undeclared_table_evidence");
       else {
         matched.add(key);
         compareTable(dec, obs, role, s);
       }
     }
   }
-  for (const key of byKey.keys())
-    if (!matched.has(key)) add(s, "missing_table_evidence", "missing");
+  for (const key of byKey.keys()) if (!matched.has(key)) add(s, "missing_table_evidence");
 }
 
 export async function evaluateDeclaredTablesAndGrants<D = Dec, E = GrantsMetadataEvidence>(
   input: DeclaredTablesAndGrantsInput<D, E>,
 ): Promise<GrantsCheckEvaluation> {
   const s: State = {
-    counts: {
-      declared: 0,
-      observed: 0,
-      matched: 0,
-      missing: 0,
-      undeclared: 0,
-      duplicate: 0,
-      roleViolations: 0,
-      rlsViolations: 0,
-      privilegeViolations: 0,
-      malformed: 0,
-    },
     issues: [],
   };
   const parsed = safe(() => {
@@ -266,8 +228,7 @@ export async function evaluateDeclaredTablesAndGrants<D = Dec, E = GrantsMetadat
   const role = inspectRole(raw.runtimeRole, parsed.expected, s);
   const n = parsed.byKey.size;
   if (!Array.isArray(raw.tables)) return (add(s, "missing_evidence"), finish(n, s));
-  if (raw.tables.length === 0)
-    return ((s.counts.missing = n), add(s, "empty_evidence"), finish(n, s));
+  if (raw.tables.length === 0) return (add(s, "empty_evidence"), finish(n, s));
   inspectTables(raw.tables, parsed.byKey, role, s);
   return finish(n, s);
 }

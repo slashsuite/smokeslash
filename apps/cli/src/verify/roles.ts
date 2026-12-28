@@ -1,3 +1,4 @@
+import type { WorkspaceScope } from "./scope.ts";
 import { isRecord } from "./validate.ts";
 import {
   appendCompleteness,
@@ -12,10 +13,7 @@ import type { VerifyCheckResult } from "./types.ts";
 
 export const ROLE_SCOPED_READS_AND_WRITES_CHECK_ID = "role-scoped-reads-and-writes";
 
-export type RoleWorkspaceScope =
-  | { readonly kind: "live" }
-  | { readonly kind: "uat"; readonly workspaceId: string }
-  | { readonly kind: "smoke"; readonly workspaceId: string; readonly runId: string };
+export type RoleWorkspaceScope = WorkspaceScope;
 
 export interface RegisteredRoleWorkspaces {
   readonly live: { readonly kind: "live" };
@@ -88,7 +86,8 @@ export type RoleScopedIssueCode =
   | "incomplete_smoke_coverage"
   | "incomplete_operation_coverage"
   | "missing_tenant_boundary"
-  | "missing_run_boundary";
+  | "missing_run_boundary"
+  | "missing_workspace_boundary";
 
 export interface RoleScopedCounts {
   readonly totalCases: number;
@@ -176,6 +175,7 @@ export async function verifyRoleScopedReadsAndWrites(
     ops: { ar: 0, aw: 0, dr: 0, dw: 0 },
     executionError: false,
     controls: new Set(),
+    workspaceReads: new Set(),
   };
   const validCases = collectValidCases(config, rawCases, state);
   const outcomes = await Promise.all(

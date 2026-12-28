@@ -1,13 +1,12 @@
+import { isStr, parseScope } from "./scope.ts";
+import type { WorkspaceScope } from "./scope.ts";
 import { isRecord } from "./validate.ts";
 import type { VerifyCheckAdapter } from "./runner.ts";
 import type { VerifyCheckResult } from "./types.ts";
 
 export const OWNERSHIP_CLEANUP_CHECK_ID = "ownership-cleanup";
 
-export type InventoryRowScope =
-  | { readonly kind: "live" }
-  | { readonly kind: "uat"; readonly workspaceId: string }
-  | { readonly kind: "smoke"; readonly workspaceId: string; readonly runId: string };
+export type InventoryRowScope = WorkspaceScope;
 
 export interface SmokeOwnershipTarget {
   readonly application: string;
@@ -89,8 +88,6 @@ type ResolvedSnapshot =
       readonly readerError: boolean;
     };
 
-const isStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
-
 const isFn = (v: unknown): v is () => unknown => typeof v === "function";
 const rowKey = (r: Pick<InventoryRow, "table" | "rowId">): string =>
   JSON.stringify([r.table, r.rowId]);
@@ -122,21 +119,6 @@ function parseTarget(raw: unknown): SmokeOwnershipTarget | null {
   } catch {
     return null;
   }
-}
-
-function parseNonLiveScope(k: unknown, w: unknown, r: unknown): InventoryRowScope | null {
-  if (k === "uat" && isStr(w) && r === undefined) return { kind: "uat", workspaceId: w };
-  if (k === "smoke" && isStr(w) && isStr(r)) return { kind: "smoke", workspaceId: w, runId: r };
-  return null;
-}
-
-function parseScope(raw: unknown): InventoryRowScope | null {
-  if (!isRecord(raw)) return null;
-  const { kind, workspaceId, runId } = raw;
-  if (kind === "live") {
-    return workspaceId === undefined && runId === undefined ? { kind: "live" } : null;
-  }
-  return parseNonLiveScope(kind, workspaceId, runId);
 }
 
 function parseRow(raw: unknown): InventoryRow | null {

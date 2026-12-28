@@ -32,6 +32,8 @@ const PASSING_CASES: readonly RoleScopedProbeCase[] = (
     ["smoke-reader-read", "reader", SMOKE, SMOKE, "read", "allow"],
     ["smoke-writer-write", "writer", SMOKE, SMOKE, "write", "allow"],
     ["smoke-reader-write-denied", "reader", SMOKE, SMOKE, "write", "deny"],
+    ["smoke-live-read", "reader", SMOKE, LIVE, "read", "deny"],
+    ["smoke-uat-read", "reader", SMOKE, UAT, "read", "deny"],
     ["smoke-to-live-write-denied", "writer", SMOKE, LIVE, "write", "deny"],
     ["cross-tenant-uat-read-denied", "reader", UAT, UAT, "read", "deny", OTHER_TENANT],
     ["cross-run-smoke-write-denied", "writer", OTHER_RUN, SMOKE, "write", "deny"],
@@ -269,6 +271,11 @@ describe("verifyRoleScopedReadsAndWrites", () => {
     for (const [i, [, , key, issue]] of badWrites.entries()) {
       expectFail(results[i]!, { [key]: 1 }, [issue]);
     }
+  });
+
+  it.each(["smoke-live-read", "smoke-uat-read"])("requires %s denial evidence", async (id) => {
+    const res = await runCheck({ cases: PASSING_CASES.filter((c) => c.id !== id) });
+    expect(res.issues).toContain("missing_workspace_boundary");
   });
 
   it("requires allowed controls for tenant and run denials", async () => {

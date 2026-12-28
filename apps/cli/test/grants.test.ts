@@ -6,7 +6,6 @@ import {
   type DeclaredTableKind,
   type DeclaredTableRequirement,
   type DeclaredTablesAndGrantsInput,
-  type GrantsCheckCounts,
   type GrantsCheckEvaluation,
   type GrantsIssueCode,
   type GrantsMetadataEvidence,
@@ -115,23 +114,10 @@ describe("declared-tables-and-grants verification check", () => {
     const evaluation: GrantsCheckEvaluation = await evaluateDeclaredTablesAndGrants(
       makeInput(makeEvidence()),
     );
-    const expectedCounts: GrantsCheckCounts = {
-      declared: 4,
-      observed: 4,
-      matched: 4,
-      missing: 0,
-      undeclared: 0,
-      duplicate: 0,
-      roleViolations: 0,
-      rlsViolations: 0,
-      privilegeViolations: 0,
-      malformed: 0,
-    };
     expect(evaluation.passed).toBe(true);
     expect(evaluation.checkedCount).toBe(4);
     expect(evaluation.violationCount).toBe(0);
     expect(evaluation.issues).toEqual([]);
-    expect(evaluation.counts).toEqual(expectedCounts);
     expect(evaluation.result).toEqual({
       id: DECLARED_TABLES_AND_GRANTS_CHECK_ID,
       status: "passed",
@@ -162,7 +148,6 @@ describe("declared-tables-and-grants verification check", () => {
     for (const res of results) {
       expect(res.passed).toBe(false);
       expect(res.issues).toContain<GrantsIssueCode>("unsafe_runtime_role");
-      expect(res.counts.roleViolations).toBe(1);
       expect(res.result).toMatchObject({ status: "failed", reasonCode: "grant_violation" });
     }
     const mismatch = await evaluateDeclaredTablesAndGrants(
@@ -176,7 +161,6 @@ describe("declared-tables-and-grants verification check", () => {
       makeInput(makeEvidence({}, ownedTables)),
     );
     expect(ownedEval.issues).toContain<GrantsIssueCode>("runtime_role_owns_table");
-    expect(ownedEval.counts.roleViolations).toBe(1);
   });
 
   it("rejects protected tables missing RLS, FORCE RLS, or restrictive policy", async () => {
@@ -191,7 +175,6 @@ describe("declared-tables-and-grants verification check", () => {
       makeInput(makeEvidence({}, brokenRls)),
     );
     expect(evaluation.passed).toBe(false);
-    expect(evaluation.counts.rlsViolations).toBe(3);
     expect(evaluation.issues).toEqual([
       "rls_not_enabled",
       "rls_not_forced",
@@ -224,7 +207,6 @@ describe("declared-tables-and-grants verification check", () => {
       "missing_required_privilege",
       "unexpected_privilege",
     ]);
-    expect(drift.counts.privilegeViolations).toBe(3);
   });
 
   it("fails closed on unsafe declarations before invoking reader", async () => {
@@ -269,7 +251,6 @@ describe("declared-tables-and-grants verification check", () => {
 
     const emptyTables = await evaluateDeclaredTablesAndGrants(makeInput(makeEvidence({}, [])));
     expect(emptyTables.issues).toEqual(["empty_evidence"]);
-    expect(emptyTables.counts.missing).toBe(4);
 
     expect(
       (await evaluateDeclaredTablesAndGrants(makeInput(makeEvidence(), { declaredTables: [] })))

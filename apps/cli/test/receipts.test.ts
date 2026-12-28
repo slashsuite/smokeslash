@@ -6,7 +6,6 @@ import {
   inspectFakeReceipts,
   type CapturedReceipt,
   type ExpectedReceipt,
-  type ReceiptInspectionCounts,
   type ReceiptInspectionEvaluation,
   type ReceiptInspectionInput,
   type ReceiptIssueCode,
@@ -85,22 +84,10 @@ describe("fake receipt inspection adapter", () => {
     };
 
     const evaluation: ReceiptInspectionEvaluation = await inspectFakeReceipts(input);
-    const expectedCounts: ReceiptInspectionCounts = {
-      expected: 3,
-      captured: 3,
-      matched: 3,
-      missing: 0,
-      extra: 0,
-      duplicate: 0,
-      crossPartition: 0,
-      mismatched: 0,
-      malformed: 0,
-    };
 
     expect(evaluation.passed).toBe(true);
     expect(evaluation.checkedCount).toBe(3);
     expect(evaluation.violationCount).toBe(0);
-    expect(evaluation.counts).toEqual(expectedCounts);
     expect(evaluation.issues).toEqual([]);
     expect(evaluation.result).toEqual({
       id: FAKE_RECEIPT_INSPECTION_CHECK_ID,
@@ -181,17 +168,6 @@ describe("fake receipt inspection adapter", () => {
     expect(evaluation.checkedCount).toBe(3);
     expect(evaluation.violationCount).toBe(7);
     expect(evaluation.issues).toEqual(expectedIssues);
-    expect(evaluation.counts).toEqual({
-      expected: 3,
-      captured: 6,
-      matched: 1,
-      missing: 2,
-      extra: 1,
-      duplicate: 2,
-      crossPartition: 2,
-      mismatched: 0,
-      malformed: 0,
-    });
     expect(evaluation.result).toEqual({
       id: FAKE_RECEIPT_INSPECTION_CHECK_ID,
       status: "failed",
@@ -216,9 +192,12 @@ describe("fake receipt inspection adapter", () => {
     });
 
     expect(evaluation.passed).toBe(false);
-    expect(evaluation.counts.crossPartition).toBe(3);
-    expect(evaluation.counts.missing).toBe(1);
-    expect(evaluation.counts.matched).toBe(0);
+    expect(evaluation.issues).toEqual([
+      "cross_partition_receipt",
+      "cross_partition_receipt",
+      "cross_partition_receipt",
+      "missing_receipt",
+    ]);
     expect(evaluation.violationCount).toBe(4);
   });
 
@@ -238,8 +217,6 @@ describe("fake receipt inspection adapter", () => {
     });
 
     expect(evaluation.passed).toBe(false);
-    expect(evaluation.counts.mismatched).toBe(2);
-    expect(evaluation.counts.matched).toBe(0);
     expect(evaluation.issues).toEqual(["receipt_evidence_mismatch", "receipt_evidence_mismatch"]);
   });
 

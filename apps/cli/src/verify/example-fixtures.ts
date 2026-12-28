@@ -118,6 +118,18 @@ const ROLE_PROBE_CASES: readonly RoleScopedProbeCase[] = [
     expected: "allow",
   },
   {
+    id: "live-from-smoke-read-deny",
+    application: EXAMPLE_NOTES_APP,
+    actor: "smoke-bot",
+    role: "smoke_runner",
+    actorTenant: EXAMPLE_NOTES_TENANT,
+    actorScope: EXAMPLE_SMOKE_SCOPE,
+    targetTenant: EXAMPLE_NOTES_TENANT,
+    targetScope: EXAMPLE_LIVE_SCOPE,
+    operation: "read",
+    expected: "deny",
+  },
+  {
     id: "uat-from-smoke-read-deny",
     application: EXAMPLE_NOTES_APP,
     actor: "smoke-bot",

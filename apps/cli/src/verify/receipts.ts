@@ -57,37 +57,20 @@ export type ReceiptIssueCode =
   | "missing_receipt"
   | "receipt_evidence_mismatch";
 
-export interface ReceiptInspectionCounts {
-  readonly expected: number;
-  readonly captured: number;
-  readonly matched: number;
-  readonly missing: number;
-  readonly extra: number;
-  readonly duplicate: number;
-  readonly crossPartition: number;
-  readonly mismatched: number;
-  readonly malformed: number;
-}
-
 export interface ReceiptInspectionEvaluation {
   readonly passed: boolean;
   readonly checkedCount: number;
   readonly violationCount: number;
-  readonly counts: ReceiptInspectionCounts;
   readonly issues: readonly ReceiptIssueCode[];
   readonly result: VerifyCheckResult;
 }
 
-type MutableCounts = { -readonly [K in keyof ReceiptInspectionCounts]: number };
-type IssueCounterKey = Exclude<keyof MutableCounts, "expected" | "captured" | "matched">;
-type IssuePair = readonly [IssueCounterKey, ReceiptIssueCode];
 type InspectionState = {
   target: ReceiptPartition;
   expectedByKey: ReadonlyMap<string, ExpectedReceipt>;
   seenIds: Set<string>;
   seenKeys: Set<string>;
   issues: ReceiptIssueCode[];
-  counts: MutableCounts;
 };
 
 const isNonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
@@ -175,21 +158,8 @@ const evidenceMatches = (expected: ExpectedReceipt, captured: ExpectedReceipt): 
   (expected.idempotencyKey === undefined || captured.idempotencyKey === expected.idempotencyKey) &&
   (expected.digest === undefined || captured.digest === expected.digest);
 
-const emptyCounts = (expected: number): MutableCounts => ({
-  expected,
-  captured: 0,
-  matched: 0,
-  missing: 0,
-  extra: 0,
-  duplicate: 0,
-  crossPartition: 0,
-  mismatched: 0,
-  malformed: 0,
-});
-
 function buildEvaluation(
   checkedCount: number,
-  counts: ReceiptInspectionCounts,
   issues: readonly ReceiptIssueCode[],
   reasonCode: "receipt_mismatch" | "check_execution_error" = "receipt_mismatch",
 ): ReceiptInspectionEvaluation {
@@ -203,38 +173,37 @@ function buildEvaluation(
         checkedCount,
         violationCount: issues.length,
       };
-  return { passed, checkedCount, violationCount: issues.length, counts, issues, result };
+  return { passed, checkedCount, violationCount: issues.length, issues, result };
 }
 
 function matchInPartitionReceipt(
   id: string,
   body: ExpectedReceipt,
   state: InspectionState,
-): IssuePair | null {
-  if (state.seenIds.has(id)) return ["duplicate", "duplicate_receipt"];
+): ReceiptIssueCode | null {
+  if (state.seenIds.has(id)) return "duplicate_receipt";
   state.seenIds.add(id);
   const key = deliveryKey(body);
   const expected = state.expectedByKey.get(key);
-  if (expected === undefined) return ["extra", "extra_receipt"];
-  if (state.seenKeys.has(key)) return ["duplicate", "duplicate_receipt"];
+  if (expected === undefined) return "extra_receipt";
+  if (state.seenKeys.has(key)) return "duplicate_receipt";
   state.seenKeys.add(key);
-  if (!evidenceMatches(expected, body)) return ["mismatched", "receipt_evidence_mismatch"];
-  state.counts.matched += 1;
+  if (!evidenceMatches(expected, body)) return "receipt_evidence_mismatch";
   return null;
 }
 
-function inspectSingleReceipt(item: unknown, state: InspectionState): IssuePair | null {
+function inspectSingleReceipt(item: unknown, state: InspectionState): ReceiptIssueCode | null {
   try {
-    if (!isRecord(item)) return ["malformed", "malformed_receipt"];
+    if (!isRecord(item)) return "malformed_receipt";
     const status = classifyReceiptPartition(item["partition"], state.target);
-    if (status === "cross_partition") return ["crossPartition", "cross_partition_receipt"];
+    if (status === "cross_partition") return "cross_partition_receipt";
     const id = item["id"];
     const body = status === "same" ? parseExpectedReceipt(item) : null;
     return isNonEmpty(id) && body !== null
       ? matchInPartitionReceipt(id, body, state)
-      : ["malformed", "malformed_receipt"];
+      : "malformed_receipt";
   } catch {
-    return ["malformed", "malformed_receipt"];
+    return "malformed_receipt";
   }
 }
 
@@ -243,37 +212,32 @@ function inspectCapturedList(
   target: ReceiptPartition,
   expectedByKey: ReadonlyMap<string, ExpectedReceipt>,
 ) {
-  const counts = emptyCounts(expectedByKey.size);
-  counts.captured = rawReceipts.length;
   const state: InspectionState = {
     target,
     expectedByKey,
     seenIds: new Set(),
     seenKeys: new Set(),
     issues: [],
-    counts,
   };
   for (const item of rawReceipts) {
     const issue = inspectSingleReceipt(item, state);
     if (issue !== null) {
-      state.counts[issue[0]] += 1;
-      state.issues.push(issue[1]);
+      state.issues.push(issue);
     }
   }
   for (const key of expectedByKey.keys()) {
     if (!state.seenKeys.has(key)) {
-      state.counts.missing += 1;
       state.issues.push("missing_receipt");
     }
   }
-  return { counts: state.counts, issues: state.issues };
+  return state.issues;
 }
 
 export async function inspectFakeReceipts(
   input: ReceiptInspectionInput<unknown, unknown, unknown, unknown>,
 ): Promise<ReceiptInspectionEvaluation> {
   if (!isRecord(input)) {
-    return buildEvaluation(0, emptyCounts(0), [
+    return buildEvaluation(0, [
       "invalid_partition",
       "invalid_reader",
       "malformed_expected_receipt",
@@ -286,7 +250,7 @@ export async function inspectFakeReceipts(
   if (partition === null) preIssues.unshift("invalid_partition");
   if (reader === null) preIssues.push("invalid_reader");
   if (preIssues.length > 0 || partition === null || reader === null) {
-    return buildEvaluation(0, emptyCounts(expected.byKey.size), preIssues);
+    return buildEvaluation(0, preIssues);
   }
   let rawReceipts: unknown;
   try {
@@ -294,18 +258,16 @@ export async function inspectFakeReceipts(
   } catch {
     return buildEvaluation(
       0,
-      emptyCounts(expected.byKey.size),
+
       ["reader_error"],
       "check_execution_error",
     );
   }
   if (!Array.isArray(rawReceipts)) {
-    const counts = emptyCounts(expected.byKey.size);
-    counts.malformed = 1;
-    return buildEvaluation(expected.byKey.size, counts, ["malformed_receipt"]);
+    return buildEvaluation(expected.byKey.size, ["malformed_receipt"]);
   }
-  const { counts, issues } = inspectCapturedList(rawReceipts, partition, expected.byKey);
-  return buildEvaluation(expected.byKey.size, counts, issues);
+  const issues = inspectCapturedList(rawReceipts, partition, expected.byKey);
+  return buildEvaluation(expected.byKey.size, issues);
 }
 
 export function createFakeReceiptInspectionAdapter(

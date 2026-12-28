@@ -1,3 +1,4 @@
+import { isStr, parseScope } from "./scope.ts";
 import { isRecord } from "./validate.ts";
 import type {
   RegisteredRoleWorkspaces,
@@ -16,7 +17,6 @@ export interface ParsedRoleConfig {
   readonly workspaces: RegisteredRoleWorkspaces;
 }
 
-const isStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const isOp = (v: unknown): v is RoleOperation => v === "read" || v === "write";
 const isExp = (v: unknown): v is RoleExpectedDecision => v === "allow" || v === "deny";
 const isDec = (v: unknown): v is RoleProbeDecision => v === "allowed" || v === "denied";
@@ -48,21 +48,6 @@ export const caseSig = (c: RoleScopedProbeCase): string =>
     scopeTuple(c.targetScope),
     c.operation,
   ]);
-
-function parseNonLiveScope(k: unknown, w: unknown, r: unknown): RoleWorkspaceScope | null {
-  if (k === "uat" && isStr(w) && r === undefined) return { kind: "uat", workspaceId: w };
-  if (k === "smoke" && isStr(w) && isStr(r)) return { kind: "smoke", workspaceId: w, runId: r };
-  return null;
-}
-
-function parseScope(raw: unknown): RoleWorkspaceScope | null {
-  if (!isRecord(raw)) return null;
-  const { kind, workspaceId, runId } = raw;
-  if (kind === "live") {
-    return workspaceId === undefined && runId === undefined ? { kind: "live" } : null;
-  }
-  return parseNonLiveScope(kind, workspaceId, runId);
-}
 
 export function parseConfig(raw: Record<string, unknown>): ParsedRoleConfig | null {
   const { application, tenant } = raw;
