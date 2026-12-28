@@ -1,0 +1,32 @@
+$schema: "../../../.moon/cache/schemas/project.json"
+
+tags: ["ts"]
+dependsOn: ["capture-engine"]
+
+tasks:
+  typecheck:
+    inputs:
+      [
+        "**/*",
+        "/domains/capture/engine/src/**/*",
+        "/domains/capture/engine/package.json",
+        "/domains/workspaces/engine/src/**/*",
+        "/domains/workspaces/engine/package.json",
+        "!node_modules/**",
+      ]
+    command: "tsc -p domains/capture/api/tsconfig.json"
+    options:
+      runFromWorkspaceRoot: true
+  lint:
+    inputs:
+      [
+        "**/*",
+        "/domains/capture/engine/src/**/*",
+        "/domains/capture/engine/package.json",
+        "/domains/workspaces/engine/src/**/*",
+        "/domains/workspaces/engine/package.json",
+        "!node_modules/**",
+      ]
+    script: "oxlint --type-aware --deny-warnings domains/capture/api && bun scripts/check-slop.ts domains/capture/api"
+    options:
+      runFromWorkspaceRoot: true
