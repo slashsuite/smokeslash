@@ -217,7 +217,11 @@ function pushTextPart(bytes: Uint8Array, mediaType: string, out: CollectedParts)
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes).trim();
   if (!text || text.includes("\0")) return;
   if (mediaType === "text/plain") out.plain.push(text);
-  else if (mediaType === "text/html" && !/&#|&(?:colon|sol);/i.test(text)) out.html.push(text);
+  else if (
+    mediaType === "text/html" &&
+    !/&#(?:0*(?:47|58)(?!\d)|x0*(?:2f|3a)(?![\da-f]))|&(?:colon|sol);/i.test(text)
+  )
+    out.html.push(text);
 }
 
 function firstHeader(headers: Map<string, string[]>, key: string, fallback = ""): string {

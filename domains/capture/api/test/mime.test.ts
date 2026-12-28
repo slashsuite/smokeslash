@@ -49,3 +49,9 @@ it("omits text parts that can conceal links from redaction", () => {
     expect(parseMimeMessage(Buffer.concat([header, body]))).toMatchObject({ content: "" });
   }
 });
+
+it("retains ordinary HTML entities and literal links for capture redaction", () => {
+  const html = "<p>Don&#39;t miss it: https://example.invalid/m?t=1</p>";
+  const header = "To: a@example.invalid\r\nContent-Type: text/html\r\n\r\n";
+  expect(parseMimeMessage(Buffer.from(header + html))).toMatchObject({ content: html });
+});
