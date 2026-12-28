@@ -7,7 +7,7 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@slashsuite/smokeslash-workspaces": "workspace:*",
-    "drizzle-orm": "0.45.1"
+    "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
