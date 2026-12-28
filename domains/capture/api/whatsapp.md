@@ -78,6 +78,6 @@ Offline provider implementation built on `@slashsuite/smokeslash-capture`, match
 ## Limitations
 
 - **No network or media fetching**: never contacts Meta Graph API endpoints, never fetches media `link` URLs, and holds no credentials; attachment `size` is always `0` and `sha256` hashes the canonical media reference rather than remote bytes.
-- **HTTP routing**: `whatsappHttpAdapter` is exported from `@slashsuite/smokeslash-capture-api` and included in `createCaptureHttpFake`'s default adapters (`POST /vXX.X/{phone-number-id}/messages`); see [HTTP.md](HTTP.md).
+- **HTTP routing**: `createCaptureHttpFake` accepts WhatsApp sends (`POST /vXX.X/{phone-number-id}/messages`); see [HTTP.md](HTTP.md).
 - **Unsupported Cloud API message types**: interactive, location, contacts, reaction, and flow messages, media upload (`/{phone-number-id}/media`), and template catalog/registry lookups are out of scope for this slice.
 - **Offline validation only**: does not verify phone numbers against live WhatsApp accounts, does not check template approval status, and does not enforce Meta's 24-hour customer service window.

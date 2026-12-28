@@ -32,21 +32,6 @@ export type CalendarEventResponse = Readonly<{
   eventType: "default";
 }>;
 
-export type CalendarErrorItem = Readonly<{
-  message: string;
-  domain: string;
-  reason: string;
-}>;
-
-export type CalendarErrorBody = Readonly<{
-  error: Readonly<{
-    code: number;
-    message: string;
-    errors: readonly CalendarErrorItem[];
-    status: string;
-  }>;
-}>;
-
 export type CalendarProviderOptions = Readonly<{
   primaryEmail?: string;
   nextId?: () => string;

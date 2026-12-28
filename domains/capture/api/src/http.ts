@@ -4,7 +4,7 @@ import {
   type CaptureService,
   type Reply,
 } from "@slashsuite/smokeslash-capture";
-import { authenticate, isSyntheticToken, validateCredentials } from "./http-auth.ts";
+import { authenticate, validateCredentials } from "./http-auth.ts";
 import { calendarHttpAdapter, gmailHttpAdapter } from "./http-google.ts";
 import { whatsappHttpAdapter } from "./http-whatsapp.ts";
 import {
@@ -18,8 +18,6 @@ import {
   type HttpRouteMatch,
   type TrustedCaptureContext,
 } from "./http-types.ts";
-
-export { isSyntheticToken };
 
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,256}$/;
 const BASE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -48,7 +46,7 @@ function jsonResponse(
 }
 
 function errorResponse(error: HttpErrorSpec, adapter?: HttpProviderAdapter): Response {
-  const formatted = adapter?.formatError ? adapter.formatError(error) : googleHttpError(error);
+  const formatted = adapter ? adapter.formatError(error) : googleHttpError(error);
   return jsonResponse(formatted.status, formatted.body, error.headers);
 }
 

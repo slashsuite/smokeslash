@@ -314,7 +314,8 @@ export function parseMimeMessage(bytes: Uint8Array): ParsedEmail | { error: stri
   const subject = headers.get("subject")?.[0]?.trim() ?? "";
   return {
     recipients: rcpt.recipients,
-    content: formatContent(subject, collected),
+    // Unsupported encoded words can conceal links from the inspector redactor.
+    content: formatContent(subject.includes("=?") ? "" : subject, collected),
     attachments: collected.attachments,
   };
 }

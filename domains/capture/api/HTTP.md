@@ -5,7 +5,7 @@ It opens no network sockets, starts no HTTP listeners, holds no real credentials
 
 ## Supported routes
 
-Default adapters (`gmailHttpAdapter`, `calendarHttpAdapter`, `whatsappHttpAdapter`) map provider-shaped HTTP routes directly to signed capture intake:
+The fake maps provider-shaped HTTP routes directly to signed capture intake:
 
 | Provider | HTTP Method and Path | Capture Operation | Resource |
 | --- | --- | --- | --- |
@@ -28,8 +28,8 @@ Notes:
 Every configured credential must use an explicit synthetic Bearer token matching `smokeslash_synthetic_[A-Za-z0-9._-]{4,128}` and declare the provider names it may access.
 Configuration rejects empty credential lists and real-looking tokens (`ya29.`, `1//`, `AIza`, `EAA`, `eyJ`, or any token missing the `smokeslash_synthetic_` prefix).
 
-- Missing or unrecognized Bearer tokens return HTTP `401` (`UNAUTHENTICATED`) with `WWW-Authenticate: Bearer realm="smokeslash-synthetic"`.
-- Valid synthetic tokens used against an unauthorized provider return HTTP `403` (`PERMISSION_DENIED`).
+- Missing or unrecognized Bearer tokens return HTTP `401` (Google `UNAUTHENTICATED`, WhatsApp code `190`) with `WWW-Authenticate: Bearer realm="smokeslash-synthetic"`.
+- Valid synthetic tokens used against an unauthorized provider return HTTP `403` (Google `PERMISSION_DENIED`, WhatsApp code `10`).
 - Presented tokens are never echoed in responses, error bodies, or captured entries.
 
 ## Trusted context boundary

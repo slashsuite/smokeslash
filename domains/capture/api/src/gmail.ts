@@ -1,4 +1,4 @@
-import { isRecord, googleError } from "./shared.ts";
+import { isRecord, googleError, reject } from "./shared.ts";
 import type { Capture, CaptureRequest, Decision, Provider } from "@slashsuite/smokeslash-capture";
 import { decodeBase64Url, isValidEmailAddress, parseMimeMessage } from "./mime.ts";
 
@@ -11,38 +11,10 @@ export type GmailSendResponse = Readonly<{
   labelIds: readonly string[];
 }>;
 
-export type GmailErrorItem = Readonly<{
-  message: string;
-  domain: string;
-  reason: string;
-}>;
-
-export type GmailErrorBody = Readonly<{
-  error: Readonly<{
-    code: number;
-    message: string;
-    errors: readonly GmailErrorItem[];
-    status: string;
-  }>;
-}>;
-
 export type GmailProviderOptions = Readonly<{
   maxRawBytes?: number;
   nextId?: () => string;
 }>;
-
-function reject(
-  code: number,
-  status: string,
-  reason: string,
-  message: string,
-): Extract<Decision, { accepted: false }> {
-  return {
-    accepted: false,
-    reason: message,
-    response: googleError(code, status, reason, message),
-  };
-}
 
 function randomGmailId(): string {
   const bytes = new Uint8Array(8);

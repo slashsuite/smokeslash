@@ -1,4 +1,4 @@
-import { isRecord, googleError } from "./shared.ts";
+import { isRecord, googleError, reject } from "./shared.ts";
 import type { Capture, CaptureRequest, Decision, Provider } from "@slashsuite/smokeslash-capture";
 import { isValidEmailAddress } from "./mime.ts";
 import type {
@@ -25,19 +25,6 @@ type EventRecord = Readonly<{
   event: CalendarEventResponse;
   summary?: string;
 }>;
-
-function reject(
-  code: number,
-  status: string,
-  reason: string,
-  message: string,
-): Extract<Decision, { accepted: false }> {
-  return {
-    accepted: false,
-    reason: message,
-    response: googleError(code, status, reason, message),
-  };
-}
 
 function randomCalendarEventId(): string {
   const bytes = new Uint8Array(26);

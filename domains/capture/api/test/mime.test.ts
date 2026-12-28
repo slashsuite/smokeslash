@@ -30,3 +30,11 @@ it("preserves quoted filenames and raw binary attachment bytes", () => {
     ],
   });
 });
+
+it.each([
+  "=?UTF-8?Q?https=3A//example.invalid/secret?=",
+  "=?UTF-8?B?aHR0cHM6Ly9leGFtcGxlLmludmFsaWQvc2VjcmV0?=",
+])("omits unsupported encoded subjects from captured content: %s", (subject) => {
+  const raw = Buffer.from(`To: a@example.invalid\r\nSubject: ${subject}\r\n\r\nhello`);
+  expect(parseMimeMessage(raw)).toMatchObject({ content: "hello" });
+});

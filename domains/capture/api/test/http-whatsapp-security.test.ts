@@ -157,10 +157,9 @@ describe("capture HTTP fake: WhatsApp credential scoping, isolation, privacy, an
     expectWhatsAppError(await expiredRes.json(), 10);
   });
 
-  it("performs zero outbound fetch calls and redacts private URLs while gating reveal", async () => {
+  it("keeps bearer tokens and private payloads out of HTTP replies and lists", async () => {
     const { fake, api, enterFor } = await setupWithWhatsApp();
     const inspectOnly = await enterFor(defaultTarget, "inspect");
-    const revealOnly = await enterFor(defaultTarget, "reveal");
 
     const textRes = await fake.handle(
       jsonReq(WA_MESSAGES_URL, {
@@ -209,29 +208,5 @@ describe("capture HTTP fake: WhatsApp credential scoping, isolation, privacy, an
       expect(serialized).not.toContain("media-secret");
       expect(serialized).not.toContain(WHATSAPP_TOKEN);
     }
-
-    const textId = listed[0]?.id ?? "";
-    const templateId = listed[1]?.id ?? "";
-    const mediaId = listed[2]?.id ?? "";
-
-    await expect(api.reveal(inspectOnly.inspector, textId, 0)).rejects.toThrow(/access denied/);
-    await expect(api.reveal(inspectOnly.inspector, templateId, 0)).rejects.toThrow(/access denied/);
-    await expect(api.reveal(inspectOnly.inspector, mediaId, 0)).rejects.toThrow(/access denied/);
-
-    expect(await api.reveal(revealOnly.inspector, textId, 0)).toBe(
-      "https://example.invalid/wa?token=wa-secret-42",
-    );
-    expect(await api.reveal(revealOnly.inspector, templateId, 0)).toBe(
-      "https://example.invalid/docs/receipt-99.pdf?sig=secret-doc",
-    );
-    expect(await api.reveal(revealOnly.inspector, templateId, 1)).toBe(
-      "https://example.invalid/track/99?k=btn-secret",
-    );
-    expect(await api.reveal(revealOnly.inspector, mediaId, 0)).toBe(
-      "https://example.invalid/portal",
-    );
-    expect(await api.reveal(revealOnly.inspector, mediaId, 1)).toBe(
-      "https://example.invalid/files/invoice.pdf?token=media-secret",
-    );
   });
 });

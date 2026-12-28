@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSyntheticToken } from "../src/http.ts";
+import { isSyntheticToken } from "../src/http-auth.ts";
 import { SYNTHETIC_TOKEN_PREFIX } from "../src/http-types.ts";
 import { syntheticEmails } from "./fixtures.ts";
 import { syntheticEvents } from "./calendar-fixtures.ts";

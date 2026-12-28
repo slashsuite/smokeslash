@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { whatsappHttpAdapter, whatsappProvider } from "../src/index.ts";
+import { whatsappProvider } from "../src/index.ts";
 import { SYNTHETIC_TOKEN_PREFIX } from "../src/http-types.ts";
 import { syntheticEmails } from "./fixtures.ts";
 import { syntheticEvents } from "./calendar-fixtures.ts";
@@ -50,8 +50,7 @@ function expectWhatsAppError(body: unknown, expectedCode: number): void {
 }
 
 describe("capture HTTP fake: WhatsApp routing, errors, and retries", () => {
-  it("exports whatsappHttpAdapter and routes text, template, and media via default adapters while preserving Google paths", async () => {
-    expect(whatsappHttpAdapter.provider).toBe("whatsapp");
+  it("routes text, template, and media via default adapters while preserving Google paths", async () => {
     const { fake, api, inspector } = await setupWithWhatsApp();
 
     const textRes = await fake.handle(

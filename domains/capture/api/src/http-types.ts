@@ -68,7 +68,7 @@ export type HttpRouteMatch =
 export interface HttpProviderAdapter {
   readonly provider: string;
   match(method: string, url: URL): HttpRouteMatch;
-  formatError?(error: HttpErrorSpec): Readonly<{ status: number; body: unknown }>;
+  formatError(error: HttpErrorSpec): Readonly<{ status: number; body: unknown }>;
 }
 
 export type CaptureHttpFakeOptions = Readonly<{
