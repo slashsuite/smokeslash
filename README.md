@@ -33,10 +33,18 @@ For tests, first [start PostgreSQL 18](domains/workspaces/postgres/README.md) an
 bun install
 bun run smokeslash --version
 bun run smokeslash greet Ada
+bun run smokeslash verify
+bun run smokeslash verify --example
+bun run smokeslash verify --example --broken queue-propagation
 bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build
 bun run test:workspaces
 bun run test:e2e
 ```
+
+See [`apps/cli/VERIFY.md`](apps/cli/VERIFY.md) for the `smokeslash verify` report model and
+integration boundary. By default `smokeslash verify` is unconfigured and exits `1` until real
+adapters are wired; `--example` runs against in-memory synthetic fixtures only (no production
+claims), and `baseline-report-comparison` also fails whenever another check fails.
 
 ## Visual check
 

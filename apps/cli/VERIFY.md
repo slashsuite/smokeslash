@@ -1,0 +1,91 @@
+# `smokeslash verify` report model and integration boundary
+
+`smokeslash verify` evaluates registered workspace-isolation checks and prints a
+human-readable summary (default) or machine-readable JSON (`--json`).
+
+## Exit codes
+
+- `0`: `verdict === "passed"`. Every required check passed or was explicitly
+  exempted, at least one registered check passed, no check failed, and no
+  duplicate or unregistered check results were emitted.
+- `1`: `verdict === "failed"` or `verdict === "incomplete"`. Any failed check,
+  any missing/unconfigured/unsupported required check, empty check coverage, or
+  unexpected runner error exits `1`.
+- `2`: Usage error (invalid flags or arguments, `--broken` without `--example`,
+  or an unknown `--broken` check ID).
+
+## Runnable synthetic example
+
+From the repository root, run from source with Bun:
+
+```bash
+bun run smokeslash verify
+bun run smokeslash verify --example
+bun run smokeslash verify --example --json
+bun run smokeslash verify --example --broken queue-propagation
+bun run smokeslash verify --example --broken baseline-report-comparison --json
+```
+
+Synopsis:
+
+```bash
+smokeslash verify --example [--broken <check-id>] [--json]
+```
+
+- `bun run smokeslash verify` (default, without `--example`) runs the unconfigured
+  runner, reports all six required checks as `unconfigured`
+  (`adapter_not_configured`), and exits `1` until real adapters are wired.
+- `--example` runs all six required checks against in-memory synthetic fixtures
+  and compares the five non-baseline check results against an independent fixed
+  prior example baseline matching the reviewed healthy coverage counts (4
+  declared tables, 10 role probes, 3 queue targets, 2 fake receipts, and 6
+  cleanup inventory rows). Exits `0` when all six checks pass.
+- `--broken <check-id>` (valid only with `--example`) injects a deliberate
+  isolation failure for one check and exits `1`. Supported check IDs:
+  `declared-tables-and-grants`, `role-scoped-reads-and-writes`,
+  `queue-propagation`, `baseline-report-comparison`,
+  `fake-receipt-inspection`, and `ownership-cleanup`.
+- When `--broken <check-id>` targets one of the five non-baseline checks,
+  `baseline-report-comparison` also fails (`baseline_mismatch`) because the
+  current run no longer matches the passing prior baseline. Using
+  `--broken baseline-report-comparison` fails only the baseline check against a
+  prior baseline that expects an extra required check.
+- Synthetic example mode uses in-memory fixtures only and makes no claim about
+  any production system, live database, network, or downstream service. Output
+  is explicitly distinguished in both formats:
+  - Human output uses `smokeslash verify [synthetic example]: ...` and a
+    `mode: synthetic-example (in-memory fixtures; not production...)` line.
+  - JSON output includes `"mode": "synthetic-example"`, `"synthetic": true`,
+    and `"brokenCheckId": "<check-id>" | null`.
+
+## Safety guarantees
+
+- **No arbitrary diagnostic strings**: check results only accept closed
+  `VerifyReasonCode` enum tokens and non-negative safe integer counts
+  (`checkedCount`, `violationCount`). Raw error messages, SQL rows, connection
+  strings and credentials cannot enter stdout or JSON output.
+- **No fabricated passes**: the default CLI runner reports all registered
+  checks as `unconfigured` (`adapter_not_configured`) and exits `1` until real
+  check adapters are configured and wired.
+- **Explicit scope boundary**: reports always state that only registered checks
+  were evaluated and that passing checks do not imply arbitrary network calls or
+  downstream data are isolated.
+
+## Integration boundary for subsequent real checks
+
+Future slices plug real isolation checks in without changing the CLI report
+model, renderers or exit-code rules:
+
+1. Implement a `VerifyCheckAdapter` (`apps/cli/src/verify/runner.ts`) for each
+   independently reproducible check:
+   - `declared-tables-and-grants`
+   - `role-scoped-reads-and-writes`
+   - `queue-propagation`
+   - `baseline-report-comparison`
+   - `fake-receipt-inspection`
+   - `ownership-cleanup`
+2. Compose adapters with `createAdapterRunner(adapters)` to obtain a
+   `VerifyRunner`. Thrown exceptions inside an adapter are caught and reported
+   safely as `{ status: "failed", reasonCode: "check_execution_error" }`.
+3. Pass the runner to `executeVerify(runner, format)` or
+   `run(argv, io, { verifyRunner: runner })`.
