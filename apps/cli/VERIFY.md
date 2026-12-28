@@ -100,3 +100,7 @@ fields whose mutation should fail verification. The verifier snapshots values
 before calling the after reader. Keeping references would let an in-place
 update change both sides of the comparison and hide a live row mutation.
 Only the supplied inventory and digest fields can be verified.
+
+The synthetic example also checks that smoke writes to Live are denied.
+This probe is optional in the evaluator because a broken policy could allow
+a real write. Use disposable fixtures for write probes. Never target production.
