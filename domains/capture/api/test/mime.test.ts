@@ -42,6 +42,12 @@ it.each([
 it("omits text parts that can conceal links from redaction", () => {
   for (const [type, body] of [
     ["text/html", Buffer.from('<a href="https:&#x2F;&#x2F;example.invalid/m?t=SECRET">Join</a>')],
+    [
+      "text/html",
+      Buffer.from(
+        String.raw`<script type="application/ld+json">{"url":"https:\/\/example.invalid\/m?t=SECRET"}</script>`,
+      ),
+    ],
     ["text/html", Buffer.from("http&#115;://example.invalid/m?t=SECRET")],
     ["text/html", Buffer.from("https&colon;&sol;&sol;example.invalid/SECRET")],
     ["text/plain; charset=utf-16le", Buffer.from("https://example.invalid/SECRET", "utf16le")],

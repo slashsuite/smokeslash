@@ -219,6 +219,7 @@ function pushTextPart(bytes: Uint8Array, mediaType: string, out: CollectedParts)
   if (mediaType === "text/plain") out.plain.push(text);
   else if (
     mediaType === "text/html" &&
+    !/<script\b|\\/i.test(text) &&
     !/&#(?:0*(?:47|58)(?!\d)|x0*(?:2f|3a)(?![\da-f]))|&(?:colon|sol);|&#?\w+;?:\/\//i.test(text)
   )
     out.html.push(text);
