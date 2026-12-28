@@ -1,13 +1,6 @@
-import { execFileSync } from "node:child_process";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import manifest from "../package.json";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, delimiter, basename } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
@@ -46,32 +39,101 @@ console.log("verified");
 test("the clean release tarball supports a typed standalone host and the bin", () => {
   const root = mkdtempSync(join(tmpdir(), "pack-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-  const stage = join(root, "stage");
   const host = join(root, "host");
   mkdirSync(host);
-  mkdirSync(join(stage, "apps/cli"), { recursive: true });
-  for (const file of [
-    "LICENSE",
-    "NOTICE",
-    "tsconfig.base.json",
-    "apps/cli/package.json",
-    "apps/cli/src",
-    "apps/cli/tsconfig.verify.json",
-  ]) {
-    cpSync(join(import.meta.dirname, "../../..", file), join(stage, file), { recursive: true });
-  }
-  symlinkSync(join(import.meta.dirname, "../node_modules"), join(stage, "apps/cli/node_modules"));
-  expect(run(stage, "node", "-p", "typeof process.versions.bun").trim()).toBe("undefined");
-  run(stage, "npm", "pack", "./apps/cli", "--pack-destination", root, "--silent");
-  const archive = readdirSync(root).find((name) => name.endsWith(".tgz"));
-  if (!archive) throw new Error("No package");
+  const destination = process.env.SMOKESLASH_PACK_DIR ?? root;
+  const archive = run(
+    join(import.meta.dirname, ".."),
+    "npm",
+    "pack",
+    "./dist",
+    "--pack-destination",
+    destination,
+    "--silent",
+  ).trim();
+  const tarball = join(destination, archive);
+  const entries = run(root, "tar", "tzf", tarball).trim().split("\n");
+  for (const entry of entries)
+    expect(entry).toMatch(
+      /^package\/(LICENSE|NOTICE|README\.md|package\.json|lifecycle\.sql|index\.js|verify\/[a-z-]+\.(js|d\.ts)|domains\/(workspaces\/(engine|postgres|ui)|capture\/(engine|api))\/src\/[a-z-]+\.(js|d\.ts))$/,
+    );
+  process.stdout.write(
+    archive +
+      " " +
+      entries.length +
+      " files sha512-" +
+      new Bun.CryptoHasher("sha512").update(readFileSync(tarball)).digest("base64") +
+      "\n",
+  );
   writeFileSync(join(host, "package.json"), '{"type":"module"}');
-  run(host, "npm", "install", "--offline", "--no-audit", join(root, archive));
+  run(host, "npm", "install", "--offline", "--no-audit", tarball);
+  for (const peer of ["react", "react-dom", "@slashsuite/ui-react", "drizzle-orm"])
+    expect(existsSync(join(host, "node_modules", peer))).toBe(false);
+  for (const entry of entries) {
+    const content = readFileSync(
+      join(host, "node_modules/@slashsuite/smokeslash", entry.slice(8)),
+      "utf8",
+    );
+    expect(content).not.toMatch(
+      /workspace:\*|@slashsuite\/smokeslash-|BEGIN PRIVATE KEY|\.\.\/\.\.\/domains\//,
+    );
+  }
+  const bin = "./node_modules/.bin/smokeslash";
+  expect(run(host, bin, "--version")).toContain(manifest.version);
+  expect(run(host, bin, "verify", "--example")).toContain("PASSED");
+  const broken = spawnSync(bin, ["verify", "--example", "--broken", "queue-propagation"], {
+    cwd: host,
+    encoding: "utf8",
+  });
+  expect(broken.status).toBe(1);
+  expect(broken.stdout).toContain("FAILED");
   writeFileSync(join(host, "host.ts"), consumer);
   run(host, "tsc", "--strict", "--noEmit", "--module", "nodenext", "--target", "esnext", "host.ts");
   expect(run(host, "bun", "host.ts").trim()).toBe("verified");
   expect(run(host, "./node_modules/.bin/smokeslash", "greet", "release")).toContain("release");
-}, 30000);
+  for (const ui of ["0.19.0", "0.19.4"]) {
+    const cwd = join(root, ui);
+    mkdirSync(cwd);
+    writeFileSync(
+      join(cwd, "package.json"),
+      JSON.stringify({
+        type: "module",
+        dependencies: {
+          "@slashsuite/smokeslash": "file:" + tarball,
+          "@slashsuite/ui-react": ui,
+          react: "19.3.1",
+          "react-dom": "19.3.1",
+          "drizzle-orm": "0.45.4",
+          "@types/react": "19.3.4",
+          "@types/react-dom": "19.3.0",
+          "@types/bun": "1.5.0",
+        },
+      }),
+    );
+    run(cwd, "bun", "install", "--ignore-scripts");
+    for (const name of ["host", "postgres"]) {
+      writeFileSync(
+        join(cwd, name + ".ts"),
+        readFileSync(join(import.meta.dirname, name + ".txt")),
+      );
+      run(
+        cwd,
+        "tsc",
+        "--strict",
+        "--noEmit",
+        "--module",
+        "preserve",
+        "--types",
+        "bun",
+        "--target",
+        "esnext",
+        ...(name === "postgres" ? ["--skipLibCheck"] : []),
+        name + ".ts",
+      );
+      run(cwd, "bun", name + ".ts");
+    }
+  }
+}, 120000);
 
 // bun --bun prepends a node shim. Run npm under Node as release.yml does.
 const path = process.env.PATH?.split(delimiter)
@@ -80,6 +142,7 @@ const path = process.env.PATH?.split(delimiter)
 const run = (cwd: string, cmd: string, ...args: string[]) =>
   execFileSync(cmd, args, {
     cwd,
+    stdio: cmd === "tsc" ? "inherit" : ["ignore", "pipe", "inherit"],
     encoding: "utf8",
-    env: { ...process.env, PATH: path, npm_config_offline: "true" },
+    env: { ...process.env, PATH: path },
   });

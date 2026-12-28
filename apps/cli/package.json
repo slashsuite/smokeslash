@@ -1,7 +1,8 @@
 {
   "name": "@slashsuite/smokeslash",
   "version": "0.1.0",
-  "description": "The SmokeSlash command line.",
+  "private": true,
+  "description": "SmokeSlash CLI and offline integration modules for Bun",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,27 +12,17 @@
   "bin": {
     "smokeslash": "dist/index.js"
   },
-  "files": [
-    "dist",
-    "LICENSE",
-    "NOTICE"
-  ],
   "type": "module",
-  "exports": {
-    "./verify": {
-      "types": "./dist/verify/index.d.ts",
-      "import": "./dist/verify/index.js"
-    }
-  },
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
-    "build": "bun build src/index.ts --outfile dist/index.js --target bun && bun build src/verify/index.ts --outfile dist/verify/index.js --target bun && tsc -p tsconfig.verify.json",
-    "prepack": "cp ../../LICENSE ../../NOTICE . && bun run build"
+    "build": "rm -rf dist && bun build src/index.ts --outfile dist/index.js --target bun --minify-whitespace && bun build src/verify/index.ts --outfile dist/verify/index.js --target bun --minify-whitespace && tsc -p tsconfig.verify.json && tsc -p tsconfig.package.json && bun package.ts"
   },
   "devDependencies": {
+    "@slashsuite/smokeslash-capture": "workspace:*",
+    "@slashsuite/smokeslash-capture-api": "workspace:*",
     "@slashsuite/smokeslash-greetings": "workspace:*",
+    "@slashsuite/smokeslash-workspaces": "workspace:*",
+    "@slashsuite/smokeslash-workspaces-postgres": "workspace:*",
+    "@slashsuite/smokeslash-workspaces-ui": "workspace:*",
     "@types/bun": "catalog:",
     "vitest": "catalog:"
   },

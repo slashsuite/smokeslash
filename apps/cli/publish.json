@@ -1,0 +1,55 @@
+{
+  "exports": {
+    "./verify": {
+      "types": "./verify/index.d.ts",
+      "import": "./verify/index.js"
+    },
+    "./workspaces": {
+      "types": "./domains/workspaces/engine/src/index.d.ts",
+      "import": "./domains/workspaces/engine/src/index.js"
+    },
+    "./workspaces/postgres": {
+      "types": "./domains/workspaces/postgres/src/index.d.ts",
+      "import": "./domains/workspaces/postgres/src/index.js"
+    },
+    "./workspaces/ui": {
+      "types": "./domains/workspaces/ui/src/index.d.ts",
+      "import": "./domains/workspaces/ui/src/index.js"
+    },
+    "./capture": {
+      "types": "./domains/capture/engine/src/index.d.ts",
+      "import": "./domains/capture/engine/src/index.js"
+    },
+    "./capture/api": {
+      "types": "./domains/capture/api/src/index.d.ts",
+      "import": "./domains/capture/api/src/index.js"
+    },
+    "./workspaces/postgres/lifecycle.sql": "./lifecycle.sql"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@slashsuite/ui-react": "^0.19.0",
+    "drizzle-orm": "^0.45.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "@slashsuite/ui-react": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    }
+  },
+  "bin": {
+    "smokeslash": "index.js"
+  }
+}

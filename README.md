@@ -18,7 +18,7 @@ for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) 
 | `domains/workspaces/ui` | Read-only React environment status |
 | `apps/workspace-example` | Shared notes example |
 | `domains/greetings/engine` | greeting rules in TypeScript |
-| `apps/cli` | the `smokeslash` command (npm) |
+| `apps/cli` | [SmokeSlash CLI and typed Bun modules](apps/cli/README.md) |
 | `domains/greetings/api` | greeting request handler |
 | `domains/greetings/ui` | greeting page |
 | `apps/web` | the web app: TanStack Start on Cloudflare Workers |
@@ -60,3 +60,21 @@ send a change. [`GLOSSARY.md`](GLOSSARY.md) defines the domain words.
 ## Licence
 
 MIT, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
+## Package releases
+
+Use the pinned Bun version and a clean checkout of the verified main commit. Start [disposable PostgreSQL 18](domains/workspaces/postgres/README.md) and export SMOKESLASH_TEST_DATABASE_URL. Then run
+
+```sh
+bun install --frozen-lockfile
+export SMOKESLASH_PACK_DIR="$(mktemp -d)"
+bunx moon run cli:test --force
+```
+
+The task builds the distribution, packs it once and installs the archive in isolated hosts. Save the printed SHA-512 SRI and commit. Only publish the tested archive.
+
+For the approved first release, after merge and main checks, use an authorized npm CLI outside the checkout and run `npm stage publish "$SMOKESLASH_PACK_DIR"/slashsuite-smokeslash-0.1.0.tgz --access public`. Complete maintainer approval and 2FA as required. Keep credentials outside the checkout and artifacts. Check staging and registry state before any retry. Do not push a release tag for this version. The publish job skips v0.1.0.
+
+Configure npm trusted publishing for this repository, release.yml and the npm environment before pushing subsequent matching version tags from verified main. Only v* tag pushes start the release workflow. Never move a tag or retry a published version.
+
+Compare npm view for the exact version (dist.integrity) with the saved SRI. Download dist.tarball afresh and compare bytes with the tested archive. In a new directory install the download with the documented peers, run the CLI examples and import every documented module before announcing availability.

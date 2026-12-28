@@ -23,7 +23,12 @@
         "smokeslash": "dist/index.js",
       },
       "devDependencies": {
+        "@slashsuite/smokeslash-capture": "workspace:*",
+        "@slashsuite/smokeslash-capture-api": "workspace:*",
         "@slashsuite/smokeslash-greetings": "workspace:*",
+        "@slashsuite/smokeslash-workspaces": "workspace:*",
+        "@slashsuite/smokeslash-workspaces-postgres": "workspace:*",
+        "@slashsuite/smokeslash-workspaces-ui": "workspace:*",
         "@types/bun": "catalog:",
         "vitest": "catalog:",
       },

@@ -13,9 +13,13 @@ tasks:
       runFromWorkspaceRoot: true
   build:
     command: "bun run build"
+    inputs: ["**/*", "/LICENSE", "/NOTICE"]
     outputs:
       - "dist"
   test:
+    deps: ["build"]
+    options:
+      cache: false
     inputs:
       - "**/*"
       - "/LICENSE"
