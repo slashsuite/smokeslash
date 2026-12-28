@@ -109,7 +109,13 @@ export function checkDependencies(root: string) {
     for (const name of dependencies(project, all)) check(project.file, name);
     for (const path of globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}", {
       cwd: join(root, project.path),
-      exclude: ["**/node_modules/**", "**/dist/**", "**/.wrangler/**", "**/.tanstack/**"],
+      exclude: [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/.wrangler/**",
+        "**/.cloudflare/**",
+        "**/.tanstack/**",
+      ],
     })) {
       const file = join(project.path, path);
       for (const name of imports(join(root, file))) check(file, name);
