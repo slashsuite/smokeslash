@@ -93,7 +93,7 @@ describe("smokeslash verify --example", () => {
     }
     expect(Object.fromEntries(report.checks.map((c) => [c.id, c.checkedCount]))).toEqual({
       "declared-tables-and-grants": 4,
-      "role-scoped-reads-and-writes": 11,
+      "role-scoped-reads-and-writes": 12,
       "queue-propagation": 3,
       "fake-receipt-inspection": 2,
       "ownership-cleanup": 6,
@@ -118,7 +118,7 @@ describe("smokeslash verify --example", () => {
     expect(secondReport.verdict).toBe("passed");
     expect(Object.fromEntries(secondReport.checks.map((c) => [c.id, c.checkedCount]))).toEqual({
       "declared-tables-and-grants": 4,
-      "role-scoped-reads-and-writes": 11,
+      "role-scoped-reads-and-writes": 12,
       "queue-propagation": 3,
       "fake-receipt-inspection": 2,
       "ownership-cleanup": 6,

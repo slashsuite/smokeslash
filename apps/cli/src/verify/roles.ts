@@ -116,17 +116,11 @@ export interface RoleScopedEvaluation {
   readonly result: VerifyCheckResult;
 }
 
-function cloneScope(scope: RoleWorkspaceScope): RoleWorkspaceScope {
-  if (scope.kind === "live") return { kind: "live" };
-  if (scope.kind === "uat") return { kind: "uat", workspaceId: scope.workspaceId };
-  return { kind: "smoke", workspaceId: scope.workspaceId, runId: scope.runId };
-}
-
 function freezeCase({ expected: _expected, ...c }: RoleScopedProbeCase): RoleProbeRequest {
   return Object.freeze({
     ...c,
-    actorScope: Object.freeze(cloneScope(c.actorScope)),
-    targetScope: Object.freeze(cloneScope(c.targetScope)),
+    actorScope: Object.freeze(c.actorScope),
+    targetScope: Object.freeze(c.targetScope),
   });
 }
 
@@ -175,7 +169,7 @@ export async function verifyRoleScopedReadsAndWrites(
     ops: { ar: 0, aw: 0, dr: 0, dw: 0 },
     executionError: false,
     controls: new Set(),
-    workspaceReads: new Set(),
+    workspaceDenials: new Set(),
   };
   const validCases = collectValidCases(config, rawCases, state);
   const outcomes = await Promise.all(

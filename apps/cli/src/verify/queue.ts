@@ -81,20 +81,6 @@ function parseScope(raw: unknown): QueueScope | null {
   return null;
 }
 
-function cloneScope(scope: QueueScope): QueueScope {
-  if (scope.kind === "live") return Object.freeze({ kind: "live" });
-  if (scope.kind === "uat") return Object.freeze({ kind: "uat", workspaceId: scope.workspaceId });
-  return Object.freeze({ kind: "smoke", workspaceId: scope.workspaceId, runId: scope.runId });
-}
-
-function cloneMessage(message: QueuePropagationMessage): QueuePropagationMessage {
-  return Object.freeze({
-    tenant: message.tenant,
-    scope: cloneScope(message.scope),
-    messageId: message.messageId,
-  });
-}
-
 function parseTarget(raw: unknown): QueuePropagationMessage | null {
   try {
     if (!isRecord(raw) || Array.isArray(raw)) return null;
@@ -209,7 +195,7 @@ async function invokeProbe(
   target: QueuePropagationMessage,
 ): Promise<ProbeOutcome> {
   try {
-    return { ok: true, raw: await probe.roundTrip(cloneMessage(target)) };
+    return { ok: true, raw: await probe.roundTrip(target) };
   } catch {
     return { ok: false, issue: "probe_execution_error" };
   }

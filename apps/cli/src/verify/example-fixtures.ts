@@ -68,6 +68,14 @@ const DECLARED_NOTES_TABLES: readonly DeclaredTableRequirement[] = [
   },
 ];
 
+const smokeActor = {
+  actor: "smoke-bot",
+  role: "smoke_runner",
+  actorTenant: EXAMPLE_NOTES_TENANT,
+  actorScope: EXAMPLE_SMOKE_SCOPE,
+  targetTenant: EXAMPLE_NOTES_TENANT,
+} as const;
+
 const ROLE_PROBE_CASES: readonly RoleScopedProbeCase[] = [
   {
     id: "live-read-allow",
@@ -120,23 +128,23 @@ const ROLE_PROBE_CASES: readonly RoleScopedProbeCase[] = [
   {
     id: "live-from-smoke-read-deny",
     application: EXAMPLE_NOTES_APP,
-    actor: "smoke-bot",
-    role: "smoke_runner",
-    actorTenant: EXAMPLE_NOTES_TENANT,
-    actorScope: EXAMPLE_SMOKE_SCOPE,
-    targetTenant: EXAMPLE_NOTES_TENANT,
+    ...smokeActor,
     targetScope: EXAMPLE_LIVE_SCOPE,
     operation: "read",
     expected: "deny",
   },
   {
+    id: "uat-from-smoke-write-deny",
+    application: EXAMPLE_NOTES_APP,
+    ...smokeActor,
+    targetScope: EXAMPLE_UAT_SCOPE,
+    operation: "write",
+    expected: "deny",
+  },
+  {
     id: "uat-from-smoke-read-deny",
     application: EXAMPLE_NOTES_APP,
-    actor: "smoke-bot",
-    role: "smoke_runner",
-    actorTenant: EXAMPLE_NOTES_TENANT,
-    actorScope: EXAMPLE_SMOKE_SCOPE,
-    targetTenant: EXAMPLE_NOTES_TENANT,
+    ...smokeActor,
     targetScope: EXAMPLE_UAT_SCOPE,
     operation: "read",
     expected: "deny",
@@ -144,11 +152,7 @@ const ROLE_PROBE_CASES: readonly RoleScopedProbeCase[] = [
   {
     id: "smoke-read-allow",
     application: EXAMPLE_NOTES_APP,
-    actor: "smoke-bot",
-    role: "smoke_runner",
-    actorTenant: EXAMPLE_NOTES_TENANT,
-    actorScope: EXAMPLE_SMOKE_SCOPE,
-    targetTenant: EXAMPLE_NOTES_TENANT,
+    ...smokeActor,
     targetScope: EXAMPLE_SMOKE_SCOPE,
     operation: "read",
     expected: "allow",
@@ -156,11 +160,7 @@ const ROLE_PROBE_CASES: readonly RoleScopedProbeCase[] = [
   {
     id: "smoke-write-allow",
     application: EXAMPLE_NOTES_APP,
-    actor: "smoke-bot",
-    role: "smoke_runner",
-    actorTenant: EXAMPLE_NOTES_TENANT,
-    actorScope: EXAMPLE_SMOKE_SCOPE,
-    targetTenant: EXAMPLE_NOTES_TENANT,
+    ...smokeActor,
     targetScope: EXAMPLE_SMOKE_SCOPE,
     operation: "write",
     expected: "allow",
@@ -192,11 +192,7 @@ const ROLE_PROBE_CASES: readonly RoleScopedProbeCase[] = [
   {
     id: "smoke-to-live-write-deny",
     application: EXAMPLE_NOTES_APP,
-    actor: "smoke-bot",
-    role: "smoke_runner",
-    actorTenant: EXAMPLE_NOTES_TENANT,
-    actorScope: EXAMPLE_SMOKE_SCOPE,
-    targetTenant: EXAMPLE_NOTES_TENANT,
+    ...smokeActor,
     targetScope: EXAMPLE_LIVE_SCOPE,
     operation: "write",
     expected: "deny",

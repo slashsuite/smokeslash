@@ -28,7 +28,7 @@ const PRIOR_EXAMPLE_CHECKS: readonly VerifyCheckEntry[] = [
     required: true,
     status: "passed",
     reasonCode: null,
-    checkedCount: 11,
+    checkedCount: 12,
     violationCount: 0,
   },
   {

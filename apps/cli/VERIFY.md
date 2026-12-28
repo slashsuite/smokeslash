@@ -38,7 +38,7 @@ smokeslash verify --example [--broken <check-id>] [--json]
 - `--example` runs all six required checks against in-memory synthetic fixtures
   and compares the five non-baseline check results against an independent fixed
   prior example baseline matching the reviewed healthy coverage counts (4
-  declared tables, 11 role probes, 3 queue targets, 2 fake receipts, and 6
+  declared tables, 12 role probes, 3 queue targets, 2 fake receipts, and 6
   cleanup inventory rows). Exits `0` when all six checks pass.
 - `--broken <check-id>` (valid only with `--example`) injects a deliberate
   isolation failure for one check and exits `1`. Supported check IDs:
@@ -94,7 +94,7 @@ A passing check must report a positive safe integer for `checkedCount`.
 Role probes receive frozen requests without the expected decision. A tenant or
 run denial needs a matching allowed control with the same actor, role, operation
 and other scope fields. This prevents an unrelated permission denial from
-counting as isolation evidence. The same smoke actor must be able to read its own workspace and be denied reads from both Live and UAT.
+counting as isolation evidence. The same smoke actor must be able to read its own workspace and be denied reads from both Live and UAT. A smoke writer must also be denied writes to UAT.
 
 Supply a nonempty content digest for every cleanup inventory row. Cover all
 fields whose mutation should fail verification. The verifier snapshots values
