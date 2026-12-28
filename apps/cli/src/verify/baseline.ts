@@ -56,6 +56,7 @@ export interface BaselineComparisonEvaluation {
 }
 
 interface ValidatedCheck {
+  readonly exemptionBlocked: boolean;
   readonly id: string;
   readonly required: boolean;
   readonly status: VerifyReportStatus;
@@ -69,8 +70,11 @@ const isSafeCount = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const isReportStatus = (v: unknown): v is VerifyReportStatus =>
   typeof v === "string" && REPORT_STATUSES.has(v);
-const isIncompleteStatus = (status: VerifyReportStatus): boolean =>
-  status === "unconfigured" || status === "unsupported" || status === "missing";
+const isIncomplete = ({ status, exemptionBlocked }: ValidatedCheck): boolean =>
+  (status === "exempted" && exemptionBlocked) ||
+  status === "unconfigured" ||
+  status === "unsupported" ||
+  status === "missing";
 const roleIssue = (
   role: ReportRole,
   priorCode: BaselineIssueCode,
@@ -101,7 +105,14 @@ function parseCheckEntry(raw: unknown): ValidatedCheck | null {
   ) {
     return null;
   }
-  return { id, required, status, checkedCount, violationCount };
+  return {
+    id,
+    required,
+    status,
+    checkedCount,
+    violationCount,
+    exemptionBlocked: raw.exemptionBlocked === true,
+  };
 }
 
 const COUNT_KEYS =
@@ -113,7 +124,7 @@ function summarizeChecks(checks: readonly ValidatedCheck[]): Record<string, numb
   for (const e of checks) {
     if (e.required) s["required"] = (s["required"] ?? 0) + 1;
     s[e.status] = (s[e.status] ?? 0) + 1;
-    if (e.required && isIncompleteStatus(e.status)) {
+    if (e.required && isIncomplete(e)) {
       s["incompleteRequired"] = (s["incompleteRequired"] ?? 0) + 1;
     }
   }

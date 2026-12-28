@@ -104,3 +104,23 @@ Only the supplied inventory and digest fields can be verified.
 The synthetic example also checks that smoke writes to Live are denied.
 This probe is optional in the evaluator because a broken policy could allow
 a real write. Use disposable fixtures for write probes. Never target production.
+
+## Use a host as a release gate
+
+Import the verification library in a Bun script. Supply the host's own evidence readers and probes to the six adapter factories. Importing this entry point does not start the CLI.
+
+```ts
+import {
+  createAdapterRunner, executeReleaseVerify, type VerifyCheckAdapter,
+} from "@slashsuite/smokeslash/verify";
+
+export async function verifyRelease(adapters: readonly VerifyCheckAdapter[]) {
+  const result = await executeReleaseVerify(createAdapterRunner(adapters), { format: "json" });
+  process.stdout.write(result.output);
+  process.exitCode = result.exitCode;
+}
+```
+
+The default output is human-readable. Release mode requires every ID in the frozen `CHECK_IDS` list, even when an adapter sets `required: false`. Release mode registers all six checks in the report, so `registered` is six even if a host supplies fewer adapters. Each missing registration or result appears as `missing` and always blocks. The report marks each disallowed exemption with `exemptionBlocked: true`. An exempted result counts toward `incompleteRequired` unless the host explicitly includes its ID in `allowExemptions` (default empty). Use only distinct canonical IDs. An exception applies only to an exempted result. Failures, unsupported or unconfigured checks, duplicate or unknown IDs, invalid policy and execution errors still block. At least one check must pass.
+
+Use `executeVerify` for ordinary registered coverage. The standalone command has no host readers and the synthetic example exercises fixtures only. Hosts control the evidence, so a passing report establishes only what those readers actually checked.

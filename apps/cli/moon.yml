@@ -12,8 +12,11 @@ tasks:
     options:
       runFromWorkspaceRoot: true
   build:
-    command: "bun build apps/cli/src/index.ts --outfile apps/cli/dist/index.js --target bun"
+    command: "bun run build"
     outputs:
       - "dist"
-    options:
-      runFromWorkspaceRoot: true
+  test:
+    inputs:
+      - "**/*"
+      - "/LICENSE"
+      - "/NOTICE"

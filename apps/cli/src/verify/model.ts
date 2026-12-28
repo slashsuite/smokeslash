@@ -5,9 +5,9 @@ import {
   type VerifyCheckResult,
   type VerifyCounts,
   type VerifyReport,
-  type VerifyReportStatus,
   type VerifyVerdict,
 } from "./types.ts";
+import { CHECK_IDS } from "./runner.ts";
 import { isRecord, normalizeCheckResult, validateRegisteredChecks } from "./validate.ts";
 
 function toCheckEntry(check: RegisteredCheck, rawResult: unknown): VerifyCheckEntry {
@@ -113,7 +113,9 @@ function buildEntryForCheck(
   return toCheckEntry(check, seen.get(check.id));
 }
 
-function isIncompleteStatus(status: VerifyReportStatus): boolean {
+function isIncomplete(entry: VerifyCheckEntry): boolean {
+  const { status } = entry;
+  if (status === "exempted") return entry.exemptionBlocked === true;
   return status === "unconfigured" || status === "unsupported" || status === "missing";
 }
 
@@ -140,7 +142,7 @@ function computeCounts(
     else if (entry.status === "unsupported") unsupported += 1;
     else missing += 1;
 
-    if (entry.required && isIncompleteStatus(entry.status)) {
+    if (entry.required && isIncomplete(entry)) {
       incompleteRequired += 1;
     }
   }
@@ -173,13 +175,23 @@ function computeVerdict(counts: VerifyCounts): VerifyVerdict {
 export function buildVerifyReport(
   registeredChecks: readonly RegisteredCheck[],
   results: readonly VerifyCheckResult[],
+  releaseExemptions?: ReadonlySet<string>,
 ): VerifyReport {
   const { checks: validChecks, byId: registeredById } = validateRegisteredChecks(registeredChecks);
   if (!Array.isArray(results)) {
     throw new TypeError("Invalid check results");
   }
   const { seen, duplicatedIds, unregistered, duplicate } = indexResults(registeredById, results);
-  const checks = validChecks.map((check) => buildEntryForCheck(check, seen, duplicatedIds));
+  const coverage = releaseExemptions
+    ? CHECK_IDS.map((id) => ({ id, required: true }))
+    : validChecks;
+  const checks = coverage.map((check): VerifyCheckEntry => {
+    const entry = buildEntryForCheck(check, seen, duplicatedIds);
+    if (entry.status === "exempted" && releaseExemptions && !releaseExemptions.has(entry.id)) {
+      return { ...entry, exemptionBlocked: true };
+    }
+    return entry;
+  });
   const counts = computeCounts(checks, unregistered, duplicate);
   const verdict = computeVerdict(counts);
   const exitCode: 0 | 1 = verdict === "passed" ? 0 : 1;

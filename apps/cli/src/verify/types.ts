@@ -110,6 +110,7 @@ export type VerifyReportStatus =
 export type VerifyVerdict = "passed" | "failed" | "incomplete";
 
 export interface VerifyCheckEntry {
+  readonly exemptionBlocked?: true;
   readonly id: string;
   readonly required: boolean;
   readonly status: VerifyReportStatus;
