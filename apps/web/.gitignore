@@ -1,5 +1,6 @@
 dist/
 .wrangler/
+.cloudflare/
 .tanstack/
 test-results/
 playwright-report/

@@ -96,7 +96,7 @@ jobs:
           fi
           # The apps, domains and packages (what they import), plus what decides how they install and run.
           if git diff --name-only "origin/$BASE_REF...HEAD" \
-            | grep -qE '^(apps/|domains/|packages/|\.moon/|package\.json$|bun\.lock$|bunfig\.toml$|\.node-version$|\.tool-versions$|tsconfig\.base\.json$|scripts/test-tmp-scope\.ts$|\.github/workflows/ci\.yml$)'; then
+            | grep -qE '^(apps/|domains/|packages/|\.moon/|package\.json$|bun\.lock$|bunfig\.toml$|\.node-version$|\.tool-versions$|tsconfig\.base\.json$|scripts/assert-worker\.ts$|scripts/test-tmp-scope\.ts$|\.github/workflows/ci\.yml$)'; then
             echo "apps=true" >> "$GITHUB_OUTPUT"
           else
             echo "apps=false" >> "$GITHUB_OUTPUT"
@@ -159,11 +159,15 @@ jobs:
           else
             bunx pixelslash upload --skipped --server "$PIXELSLASH_SERVER" --token-path "$token_file" "$@"
           fi
-      # --force: web:test-e2e left a dist built with the e2e env, and a cache hit here would not
+      # --force: web:test-e2e left a Worker built with the e2e env, and a cache hit here would not
       # rebuild it, so the dry run below would check the e2e bundle. --force skips the cache read and
       # still uploads on main.
       - run: bunx moon run web:build --force
         env: *moon-remote-token
-      - name: Web deploy dry run
-        working-directory: apps/web
-        run: bunx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/web-dry"
+      - name: Restore the Worker from the build cache
+        env: *moon-remote-token
+        run: |
+          mv apps/web/.cloudflare/output "$RUNNER_TEMP/forced-output"
+          bunx moon run web:build
+          jq -e 'any(.actions[]; .node.params.target == "web:build" and .status == "cached")' .moon/cache/runReport.json
+      - run: bunx moon run web:check-worker

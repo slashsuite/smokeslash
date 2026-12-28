@@ -59,7 +59,7 @@ at 05:37 UTC and on manual dispatch on main. Failures appear in Actions without 
 
 The `apps` job runs when apps, domains, packages or shared configuration change: `bunx moon run web:test-e2e` (Playwright
 against a local production build), then `bunx moon run web:build --force` and the deploy dry run
-(`(cd apps/web && bunx wrangler deploy --dry-run --outdir "$TMPDIR/web-dry")`, no Cloudflare
+(`(cd apps/web && bunx cf deploy --dry-run --prebuilt)`, no Cloudflare
 credentials needed). First time on a machine: `(cd apps/web && bunx playwright install
 chromium-headless-shell)`. `ui-review.yml` checks the UI is built the UISlash way.
 
