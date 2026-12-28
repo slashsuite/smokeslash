@@ -42,6 +42,7 @@ it.each([
 it("omits text parts that can conceal links from redaction", () => {
   for (const [type, body] of [
     ["text/html", Buffer.from('<a href="https:&#x2F;&#x2F;example.invalid/m?t=SECRET">Join</a>')],
+    ["text/html", Buffer.from("http&#115;://example.invalid/m?t=SECRET")],
     ["text/html", Buffer.from("https&colon;&sol;&sol;example.invalid/SECRET")],
     ["text/plain; charset=utf-16le", Buffer.from("https://example.invalid/SECRET", "utf16le")],
   ] as const) {
@@ -54,4 +55,11 @@ it("retains ordinary HTML entities and literal links for capture redaction", () 
   const html = "<p>Don&#39;t miss it: https://example.invalid/m?t=1</p>";
   const header = "To: a@example.invalid\r\nContent-Type: text/html\r\n\r\n";
   expect(parseMimeMessage(Buffer.from(header + html))).toMatchObject({ content: html });
+});
+
+it("replaces encoded attachment names that can conceal private URLs", () => {
+  const raw = Buffer.from(
+    'To: a@example.invalid\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename="=?UTF-8?Q?https=3A//example.invalid/SECRET?="\r\n\r\nx',
+  );
+  expect(parseMimeMessage(raw)).toMatchObject({ attachments: [{ name: "attachment" }] });
 });

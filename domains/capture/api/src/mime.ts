@@ -219,7 +219,7 @@ function pushTextPart(bytes: Uint8Array, mediaType: string, out: CollectedParts)
   if (mediaType === "text/plain") out.plain.push(text);
   else if (
     mediaType === "text/html" &&
-    !/&#(?:0*(?:47|58)(?!\d)|x0*(?:2f|3a)(?![\da-f]))|&(?:colon|sol);/i.test(text)
+    !/&#(?:0*(?:47|58)(?!\d)|x0*(?:2f|3a)(?![\da-f]))|&(?:colon|sol);|&#?\w+;?:\/\//i.test(text)
   )
     out.html.push(text);
 }
@@ -241,7 +241,7 @@ function collectLeafPart(
   if (isAttachmentPart(cd.value, filename, mediaType)) {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     out.attachments.push({
-      name: filename ?? "attachment",
+      name: filename && !filename.includes("=?") ? filename : "attachment",
       mediaType,
       size: bytes.byteLength,
       sha256,
