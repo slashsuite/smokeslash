@@ -39,7 +39,7 @@ Registers as provider `calendar` with operations `create`, `update`, and `cancel
     - `body`: full replacement event object (same schema as `create`; if `body.id` is provided it must match `eventId`).
   - `cancel`:
     - `resource` (required): `"<eventId>"` (on `"primary"`) or `"<calendarId>/<eventId>"`.
-    - `body`: `null`, `undefined`, or `{ sendUpdates? }`.
+    - `body`: `null` or `{ sendUpdates? }`.
 - **Validation and partition-local state**:
   - Rejects malformed bodies, invalid `calendarId`/`eventId`, invalid or non-existent RFC 3339 dates/datetimes, mixed `date` and `dateTime`, empty or reversed time ranges, invalid IANA `timeZone` values, invalid attendee emails or statuses, and unknown `sendUpdates` with HTTP `400` and a Google API `INVALID_ARGUMENT` error body.
   - Rejects `update` and `cancel` for an unknown event or an event from another run/calendar with HTTP `404` (`NOT_FOUND`).
@@ -47,7 +47,7 @@ Registers as provider `calendar` with operations `create`, `update`, and `cancel
   - Rejects `update` and `cancel` on an already-cancelled event with HTTP `410` (`FAILED_PRECONDITION`, reason `"deleted"`).
   - Injected `refuse` faults return HTTP `503` (`UNAVAILABLE`).
 - **Response**:
-  - `create` and `update`: HTTP `200` with a safe synthetic Google Calendar v3 `calendar#event` resource (`kind`, `etag`, `id`, `status`, `created`, `updated`, `creator`, `organizer`, `start`, `end`, `iCalUID`, `sequence`, `eventType`, and normalized `attendees` containing only `email`, `optional`, and `responseStatus`). User-controlled free-text fields (`summary`, `description`, `location`, attendee `displayName` and `comment`) and unknown request properties are never echoed into provider responses, inspector listings, or idempotent replay/history.
+  - `create` and `update`: HTTP `200` with a safe synthetic Google Calendar v3 `calendar#event` resource (`kind`, `etag`, `id`, `status`, `created`, `updated`, `creator`, `organizer`, `start`, `end`, `iCalUID`, `sequence`, `eventType`, and normalized `attendees` containing only `email`, `optional`, and `responseStatus`). User-controlled free-text fields (`summary`, `description`, `location`, attendee `displayName` and `comment`) and unknown request properties are never echoed into provider responses or replayed responses. Inspector lists include the redacted content described below.
   - `cancel`: HTTP `204` with `body: null`.
 - **Captured metadata (`Message`)**:
   - `recipients`: deduplicated lowercase attendee emails (on `cancel`, the cancelled event's attendees).
@@ -64,6 +64,6 @@ The HTTP fake and the Gmail, Calendar and WhatsApp providers simulate a subset o
 - **Gmail simple JSON `raw` upload only**: enforces the 5 MiB simple JSON upload cap; does not support `uploadType=media`, resumable uploads, or `drafts.send`.
 - **Gmail partition-local threading**: `threadId` resolution checks only accepted captures in the current workspace/run partition; it does not pre-seed external mailbox threads or auto-thread by `Subject` / `In-Reply-To` / `References`.
 - **Gmail labels and callbacks**: request `labelIds` are ignored on send (always `["SENT"]`); custom labels, inbox rules, and bounce/delivery callbacks are not implemented.
-- **Gmail MIME subset**: decodes UTF-8 `text/plain`, `text/html`, and `multipart/*` (`7bit`, `8bit`, `binary`, `quoted-printable`, `base64`). Subjects containing `=?` are omitted because RFC 2047 encoded-words can hide links. Does not decode non-UTF-8 charsets, S/MIME, or nested `message/rfc822` parts.
+- **Gmail MIME subset**: decodes UTF-8 `text/plain`, `text/html`, and `multipart/*` (`7bit`, `8bit`, `binary`, `quoted-printable`, `base64`). To avoid exposing encoded links, capture omits text parts with unsupported charsets or NUL bytes, and HTML containing numeric character references or named colon or slash references. Subjects containing `=?` are omitted because RFC 2047 encoded-words can hide links. Does not decode non-UTF-8 charsets, S/MIME, or nested `message/rfc822` parts.
 - **Calendar supported subset**: `update` uses full-replacement (`PUT`) semantics rather than `PATCH`; recurrence rules (`RRULE`/instances), reminders, conference data (`hangoutLink`/`htmlLink`), file attachments, ACLs, free/busy queries, `If-Match` etag preconditions, and restoring cancelled events are not implemented.
 - **Calendar timestamps and partition-local history**: timed `dateTime` values require an explicit RFC 3339 timezone offset (`Z` or `+/-HH:MM`); Calendar IDs are literal, so `primary` and the organizer email are distinct. Event lookup, uniqueness, and cancellation state are scoped strictly to accepted/timed-out captures in the current workspace/run partition.

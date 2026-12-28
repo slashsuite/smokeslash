@@ -305,7 +305,7 @@ export function validateEventBody(
 }
 
 export function validateCancelBody(body: unknown): string | null {
-  if (body === null || body === undefined) return null;
+  if (body === null) return null;
   if (!isRecord(body)) return "Cancel body must be null or a JSON object";
   return validateSendUpdates(body["sendUpdates"]);
 }

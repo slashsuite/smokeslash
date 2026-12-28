@@ -38,3 +38,14 @@ it.each([
   const raw = Buffer.from(`To: a@example.invalid\r\nSubject: ${subject}\r\n\r\nhello`);
   expect(parseMimeMessage(raw)).toMatchObject({ content: "hello" });
 });
+
+it("omits text parts that can conceal links from redaction", () => {
+  for (const [type, body] of [
+    ["text/html", Buffer.from('<a href="https:&#x2F;&#x2F;example.invalid/m?t=SECRET">Join</a>')],
+    ["text/html", Buffer.from("https&colon;&sol;&sol;example.invalid/SECRET")],
+    ["text/plain; charset=utf-16le", Buffer.from("https://example.invalid/SECRET", "utf16le")],
+  ] as const) {
+    const header = Buffer.from(`To: a@example.invalid\r\nContent-Type: ${type}\r\n\r\n`);
+    expect(parseMimeMessage(Buffer.concat([header, body]))).toMatchObject({ content: "" });
+  }
+});

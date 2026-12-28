@@ -102,7 +102,6 @@ function matchWhatsApp(method: string, url: URL): HttpRouteMatch {
 }
 
 export const whatsappHttpAdapter: HttpProviderAdapter = {
-  provider: "whatsapp",
   match: matchWhatsApp,
   formatError: whatsappHttpError,
 };

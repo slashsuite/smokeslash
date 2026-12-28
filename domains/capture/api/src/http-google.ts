@@ -179,13 +179,11 @@ function matchCalendar(method: string, url: URL): HttpRouteMatch {
 }
 
 export const gmailHttpAdapter: HttpProviderAdapter = {
-  provider: "gmail",
   match: matchGmail,
   formatError: googleHttpError,
 };
 
 export const calendarHttpAdapter: HttpProviderAdapter = {
-  provider: "calendar",
   match: matchCalendar,
   formatError: googleHttpError,
 };

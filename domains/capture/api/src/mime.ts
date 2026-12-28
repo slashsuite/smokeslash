@@ -215,9 +215,9 @@ function isAttachmentPart(
 
 function pushTextPart(bytes: Uint8Array, mediaType: string, out: CollectedParts): void {
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes).trim();
-  if (!text) return;
+  if (!text || text.includes("\0")) return;
   if (mediaType === "text/plain") out.plain.push(text);
-  else if (mediaType === "text/html") out.html.push(text);
+  else if (mediaType === "text/html" && !/&#|&(?:colon|sol);/i.test(text)) out.html.push(text);
 }
 
 function firstHeader(headers: Map<string, string[]>, key: string, fallback = ""): string {
@@ -244,7 +244,8 @@ function collectLeafPart(
     });
     return;
   }
-  pushTextPart(bytes, mediaType, out);
+  const charset = ct.params.get("charset");
+  if (!charset || /^(?:utf-?8|us-ascii|ascii)$/i.test(charset)) pushTextPart(bytes, mediaType, out);
 }
 
 function collectEntity(
