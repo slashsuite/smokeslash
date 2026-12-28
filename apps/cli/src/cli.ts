@@ -1,5 +1,5 @@
 import { greet } from "@slashsuite/smokeslash-greetings";
-import pkg from "../package.json" with { type: "json" };
+import { version } from "../package.json" with { type: "json" };
 import { executeVerify, type VerifyFormat } from "./verify/command.ts";
 import {
   createExampleVerifyRunner,
@@ -38,8 +38,8 @@ const processStreams: Streams = {
 };
 
 const FLAGS: Record<string, (io: Streams) => void> = {
-  "--version": (io) => io.out(`smokeslash ${pkg.version}\n`),
-  "-v": (io) => io.out(`smokeslash ${pkg.version}\n`),
+  "--version": (io) => io.out(`smokeslash ${version}\n`),
+  "-v": (io) => io.out(`smokeslash ${version}\n`),
   "--help": (io) => io.out(USAGE),
   "-h": (io) => io.out(USAGE),
 };

@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM"],
+    "rootDir": "../../domains",
+    "outDir": "dist/domains"
+  },
+  "files": [
+    "../../domains/workspaces/engine/src/index.ts",
+    "../../domains/workspaces/postgres/src/index.ts",
+    "../../domains/workspaces/ui/src/index.tsx",
+    "../../domains/capture/engine/src/index.ts",
+    "../../domains/capture/api/src/index.ts"
+  ]
+}

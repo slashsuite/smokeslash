@@ -1,0 +1,70 @@
+import { MemoryStore, service } from "@slashsuite/smokeslash/workspaces";
+import { captureService, MemoryCaptureStore, encodeRequest } from "@slashsuite/smokeslash/capture";
+import { calendarProvider } from "@slashsuite/smokeslash/capture/api";
+import { PublicEnvironmentMode } from "@slashsuite/smokeslash/workspaces/ui";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import assert from "node:assert/strict";
+const target = {
+  application: "app",
+  tenant: "one",
+  scope: { kind: "uat", workspaceId: "box" },
+} as const;
+const now = Date.now;
+const spaces = new MemoryStore(now);
+const store = new MemoryCaptureStore(spaces, now);
+const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, [
+  "sign",
+  "verify",
+]);
+const options = {
+  now,
+  store: spaces,
+  replay: spaces,
+  keys: { key: () => key },
+  identity: {
+    authorize: ({ actor }: { actor: string }) => (actor === "admin" ? ["inspect"] : [actor]),
+  },
+};
+const workspaces = service({ ...options, application: target.application, name: "capture" });
+const sender = service({ ...options, application: target.application, name: "sender" });
+const api = captureService({
+  workspaces,
+  now,
+  store,
+  providers: [calendarProvider],
+  issuers: ["sender"],
+  inspectors: ["inspect"],
+  revealers: ["reveal"],
+  retentionMs: 60_000,
+});
+spaces.create(target);
+spaces.membership(target, "admin", true);
+const request = { ...target, actor: "admin", sessionId: "session", requestId: "req" };
+const inspector = await workspaces.enter(request);
+const payload = encodeRequest({
+  body: { summary: "Offline", start: { date: "2027-01-01" }, end: { date: "2027-01-02" } },
+});
+const envelope = await sender.send(await sender.enter(request), {
+  audience: "capture",
+  operation: "calendar.create",
+  payload,
+  keyId: "key",
+  messageId: "one",
+});
+const result = await api.accept({
+  provider: "calendar",
+  operation: "create",
+  issuer: "sender",
+  payload,
+  envelope,
+});
+assert(result.kind === "response" && result.response.status === 200);
+assert.equal((await api.list(inspector, {})).length, 1);
+await assert.rejects(api.list({ ...inspector }, {}));
+assert.match(
+  renderToStaticMarkup(
+    createElement(PublicEnvironmentMode, { state: { mode: "test", kind: "uat", serverNow: 0 } }),
+  ),
+  /TEST MODE/,
+);
