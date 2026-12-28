@@ -4,17 +4,26 @@ export type WorkspaceScope =
   | { readonly kind: "live" }
   | { readonly kind: "uat"; readonly workspaceId: string }
   | { readonly kind: "smoke"; readonly workspaceId: string; readonly runId: string };
-function parseNonLiveScope(k: unknown, w: unknown, r: unknown): WorkspaceScope | null {
-  if (k === "uat" && isStr(w) && r === undefined) return { kind: "uat", workspaceId: w };
-  if (k === "smoke" && isStr(w) && isStr(r)) return { kind: "smoke", workspaceId: w, runId: r };
-  return null;
+export function isValidToken(value: unknown): value is string {
+  return (
+    typeof value === "string" && value.length > 0 && value.trim() === value && value.isWellFormed()
+  );
+}
+
+function parseSmokeScope(raw: Record<string, unknown>, keyCount: number): WorkspaceScope | null {
+  if (keyCount !== 3 || !isValidToken(raw.workspaceId) || !isValidToken(raw.runId)) return null;
+  return Object.freeze({ kind: "smoke", workspaceId: raw.workspaceId, runId: raw.runId });
 }
 
 export function parseScope(raw: unknown): WorkspaceScope | null {
   if (!isRecord(raw)) return null;
-  const { kind, workspaceId, runId } = raw;
-  if (kind === "live") {
-    return workspaceId === undefined && runId === undefined ? { kind: "live" } : null;
+  const keyCount = Object.keys(raw).length;
+  if (raw.kind === "live") return keyCount === 1 ? Object.freeze({ kind: "live" }) : null;
+  if (raw.kind === "uat") {
+    return keyCount === 2 && isValidToken(raw.workspaceId)
+      ? Object.freeze({ kind: "uat", workspaceId: raw.workspaceId })
+      : null;
   }
-  return parseNonLiveScope(kind, workspaceId, runId);
+  if (raw.kind === "smoke") return parseSmokeScope(raw, keyCount);
+  return null;
 }

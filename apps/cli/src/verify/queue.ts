@@ -1,13 +1,11 @@
+import { isValidToken, parseScope, type WorkspaceScope } from "./scope.ts";
 import type { VerifyCheckAdapter } from "./runner.ts";
 import type { VerifyCheckResult } from "./types.ts";
 import { isRecord } from "./validate.ts";
 
 export const QUEUE_PROPAGATION_CHECK_ID = "queue-propagation";
 
-export type QueueScope =
-  | Readonly<{ kind: "live" }>
-  | Readonly<{ kind: "uat"; workspaceId: string }>
-  | Readonly<{ kind: "smoke"; workspaceId: string; runId: string }>;
+export type QueueScope = WorkspaceScope;
 
 export interface QueuePropagationMessage {
   readonly tenant: string;
@@ -56,30 +54,6 @@ export interface QueuePropagationEvaluation {
 }
 
 const REQUIRED_SCOPE_KINDS: readonly QueueScope["kind"][] = ["live", "uat", "smoke"];
-
-function isValidToken(value: unknown): value is string {
-  return (
-    typeof value === "string" && value.length > 0 && value.trim() === value && value.isWellFormed()
-  );
-}
-
-function parseSmokeScope(raw: Record<string, unknown>, keyCount: number): QueueScope | null {
-  if (keyCount !== 3 || !isValidToken(raw.workspaceId) || !isValidToken(raw.runId)) return null;
-  return Object.freeze({ kind: "smoke", workspaceId: raw.workspaceId, runId: raw.runId });
-}
-
-function parseScope(raw: unknown): QueueScope | null {
-  if (!isRecord(raw) || Array.isArray(raw)) return null;
-  const keyCount = Object.keys(raw).length;
-  if (raw.kind === "live") return keyCount === 1 ? Object.freeze({ kind: "live" }) : null;
-  if (raw.kind === "uat") {
-    return keyCount === 2 && isValidToken(raw.workspaceId)
-      ? Object.freeze({ kind: "uat", workspaceId: raw.workspaceId })
-      : null;
-  }
-  if (raw.kind === "smoke") return parseSmokeScope(raw, keyCount);
-  return null;
-}
 
 function parseTarget(raw: unknown): QueuePropagationMessage | null {
   try {
