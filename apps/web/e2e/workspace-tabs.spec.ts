@@ -95,3 +95,36 @@ test("another tab's draft is covered by the warning even when this tab is clean"
   await expect(tab).toHaveURL(/\/workspaces$/);
   await expect(note(tab)).toHaveValue("");
 });
+
+test("returning to a tab rechecks a switch whose sender closed before acknowledgement", async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  const sender = await context.newPage();
+  await sender.goto("/workspaces");
+  const committed = Promise.withResolvers<void>();
+  await sender.route("**/__inspection/switch", async (route) => {
+    const result = await route.fetch();
+    expect(result.status()).toBe(204);
+    committed.resolve();
+  });
+  await choose(sender, "Live");
+  await confirm(sender).click();
+  await committed.promise;
+  const pending = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/__inspection/current", async (route) => {
+    pending.resolve();
+    await release.promise;
+    await route.continue();
+  });
+  await sender.close();
+  // Headless Chromium leaves all pages visible. Deliver the browser's resume event.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await pending.promise;
+  await expect(note(page)).toHaveCount(0);
+  await expect(trigger(page)).toHaveCount(0);
+  release.resolve();
+  await verify(page, true, []);
+});

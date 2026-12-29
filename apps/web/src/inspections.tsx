@@ -85,6 +85,24 @@ async function read(action: string): Promise<View> {
   return data && typeof data === "object" && "signedOut" in data ? "signedOut" : "offline";
 }
 
+function onReturn(check: () => void) {
+  function resume() {
+    if (document.visibilityState === "visible") check();
+  }
+  function restore(event: PageTransitionEvent) {
+    if (event.persisted) check();
+  }
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("focus", resume);
+  window.addEventListener("pageshow", restore);
+  window.addEventListener("popstate", check);
+  return () => {
+    document.removeEventListener("visibilitychange", resume);
+    window.removeEventListener("focus", resume);
+    window.removeEventListener("pageshow", restore);
+    window.removeEventListener("popstate", check);
+  };
+}
 function useInspections() {
   const [view, show] = useState<View>("pending");
   const [draft, edit] = useState<{ form: string; text: string }>();
@@ -124,22 +142,17 @@ function useInspections() {
     function invalidate() {
       generation.current++;
     }
-    function restore(event: PageTransitionEvent) {
-      if (event.persisted) check();
-    }
     events.addEventListener("message", () => {
       notified.current = true;
       check();
     });
-    window.addEventListener("pageshow", restore);
-    window.addEventListener("popstate", check);
+    const unsubscribe = onReturn(check);
     check();
     return () => {
       invalidate();
       events.close();
       channel.current = null;
-      window.removeEventListener("pageshow", restore);
-      window.removeEventListener("popstate", check);
+      unsubscribe();
     };
   }, [refresh]);
   async function mutate(change: Mutation) {
