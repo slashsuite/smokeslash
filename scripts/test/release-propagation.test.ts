@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { fixture } from "./release-fixture.ts";
 
-const setup = `
+const setup = String.raw`
 const sha = commit("fix(cli): patch");
 const version = "0.1.1";
 const registry = "https://registry.npmjs.org";
@@ -49,12 +49,17 @@ const time = {
     return controller.signal;
   },
 };
-const missing = () => new Response(null,{status:404});
+let cancelled = 0;
+const missing = () => new Response(new ReadableStream({cancel:() => {cancelled++}}),{status:404});
 let packument = () => Response.json(next);
 let archiveResponse = () => new Response(bytes);
 let attestationResponse = () => Response.json({attestations:[attestation()]});
 globalThis.fixtureVerify = (_, policy) => {
-  assert.equal(policy.certificateOIDs["1.3.6.1.4.1.57264.1.3"],sha);
+  assert.deepEqual(policy, {
+    certificateIssuer:"https://token.actions.githubusercontent.com",
+    certificateIdentityURI:"^https://github\\.com/slashsuite/smokeslash/\\.github/workflows/release\\.yml@refs/heads/main$",
+    certificateOIDs:{"1.3.6.1.4.1.57264.1.2":"push","1.3.6.1.4.1.57264.1.3":sha},
+  });
 };
 globalThis.fetch = async (url, {signal}) => {
   if (!writes) {
@@ -122,6 +127,7 @@ test("wait for each part of publication as registry endpoints converge at differ
     assert.equal(elapsed,45000);
     assert.equal(calls.filter((url) => url === tarball).length,8);
     assert.equal(calls.filter((url) => url === provenanceUrl).length,3);
+    assert.equal(cancelled,7);
   `),
   ).toContain("verified one publish");
 }, 30000);
@@ -256,4 +262,19 @@ test("a stalled response body gets only the remaining publication budget", () =>
     assert.equal(calls.at(-1),tarball);
   `),
   ).toContain("verified one publish");
+}, 30000);
+
+test("unavailable signature trust material prevents publishing", () => {
+  expect(
+    fixture(
+      setup +
+        `
+      io.prepareVerifier = async () => {throw Error("Sigstore trust unavailable")};
+      await assert.rejects(publish(sha,io,time),/Sigstore trust unavailable/);
+      assert.equal(writes,0);
+      assert.deepEqual(sleeps,[]);
+      process.stdout.write("publish skipped");
+    `,
+    ),
+  ).toContain("publish skipped");
 }, 30000);

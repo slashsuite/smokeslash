@@ -34,6 +34,7 @@ export async function get(url: string, missing = false, signal?: AbortSignal) {
   const response = await fetch(url, { headers, redirect: "error", signal: signal ?? null });
   if (!response.ok && !(missing && response.status === 404))
     throw new Error(url + ": " + response.status);
+  if (response.status === 404) await response.body?.cancel();
   return response;
 }
 
