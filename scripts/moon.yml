@@ -23,5 +23,7 @@ tasks:
     inputs:
       - "**/*"
       - "/gate.json"
+      - "/nx.json"
+      - "/.github/workflows/release.yml"
       - "/.github/workflows/audit.yml"
       - "/.github/workflows/ci.yml"

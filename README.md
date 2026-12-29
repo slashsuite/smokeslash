@@ -63,18 +63,23 @@ MIT, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
 ## Package releases
 
-Use the pinned Bun version and a clean checkout of the verified main commit. Start [disposable PostgreSQL 18](domains/workspaces/postgres/README.md) and export SMOKESLASH_TEST_DATABASE_URL. Then run
+A push to `main` runs the complete CI workflow before publication. Nx Release reads
+Conventional Commits since the last verified release. While the major version is zero,
+features, fixes and performance changes increment the patch version. Breaking changes
+increment the minor version. Changes confined to the web app, workspace example or
+greetings API and UI do not trigger a release.
 
-```sh
-bun install --frozen-lockfile
-export SMOKESLASH_PACK_DIR="$(mktemp -d)"
-bunx moon run cli:test --force
-```
+Install the exact version from the [GitHub release](https://github.com/slashsuite/smokeslash/releases).
+The CLI, session and menu types, public read-only status and scoped PostgreSQL API ship
+in one archive. See the [Bun package guide](apps/cli/README.md) for subpaths and optional peers.
+The private source manifest stays at `0.1.0`. Check the installed version with
+`bunx smokeslash --version`.
 
-The task builds the distribution, packs it once and installs the archive in isolated hosts. Save the printed SHA-512 SRI and commit. Only publish the tested archive.
+To preview the next version and notes from a full checkout with tags, run
+`bun install --frozen-lockfile` and `NX_DAEMON=false node scripts/release.ts --dry-run`
+with Node 24. The preview uses local history. Only the release workflow verifies the
+registry, tests the versioned archive and publishes it. Compare the tested SHA-512
+integrity value in the workflow log with `npm view @slashsuite/smokeslash@<version> dist.integrity`
+and verify the downloaded archive and npm provenance before adoption.
 
-For the approved first release, after merge and main checks, use an authorized npm CLI outside the checkout and run `npm stage publish "$SMOKESLASH_PACK_DIR"/slashsuite-smokeslash-0.1.0.tgz --access public`. Complete maintainer approval and 2FA as required. Keep credentials outside the checkout and artifacts. Check staging and registry state before any retry. Do not push a release tag for this version. The publish job skips v0.1.0.
-
-Configure npm trusted publishing for this repository, release.yml and the npm environment before pushing subsequent matching version tags from verified main. Only v* tag pushes start the release workflow. Never move a tag or retry a published version.
-
-Compare npm view for the exact version (dist.integrity) with the saved SRI. Download dist.tarball afresh and compare bytes with the tested archive. In a new directory install the download with the documented peers, run the CLI examples and import every documented module before announcing availability.
+See [the release decision](docs/decisions/0012-package-release.md) for recovery and rollback.

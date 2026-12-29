@@ -7,8 +7,8 @@ name: CI
 # The only secrets are the moon remote cache tokens, passed as MOON_REMOTE_TOKEN to the steps that
 # run moon. A pull request reads with MOON_CACHE_READ_TOKEN (a repository secret) and its uploads are
 # refused with a warning. A push to main writes with MOON_CACHE_WRITE_TOKEN, which lives only in the
-# `moon-cache-write` environment that only main may deploy from (a release's tag push never enters
-# it). A new repo has neither secret: moon then warns about a 401 and runs on its local cache. A fork sends no token; moon warns
+# `moon-cache-write` environment for standalone main pushes. The release gate gets read access only.
+# A new repo has neither secret: moon then warns about a 401 and runs on its local cache. A fork sends no token; moon warns
 # about the 401 and runs on its local cache.
 
 on:
@@ -20,6 +20,20 @@ on:
   workflow_dispatch:
   # release.yml runs this same gate before it publishes.
   workflow_call:
+    inputs:
+      release:
+        type: boolean
+        required: true
+    secrets:
+      # Referenced only by standalone CI. The release caller passes none of these.
+      MOON_CACHE_WRITE_TOKEN:
+        required: false
+      PIXELSLASH_TOKEN:
+        required: false
+      PIXELSLASH_SERVER:
+        required: false
+      MOON_CACHE_READ_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -38,7 +52,7 @@ jobs:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15
-    environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'moon-cache-write' || '' }}
+    environment: ${{ !inputs.release && github.event_name == 'push' && github.ref == 'refs/heads/main' && 'moon-cache-write' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -61,14 +75,14 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
         env: &moon-remote-token
-          MOON_REMOTE_TOKEN: ${{ github.event_name == 'push' && secrets.MOON_CACHE_WRITE_TOKEN || secrets.MOON_CACHE_READ_TOKEN }}
+          MOON_REMOTE_TOKEN: ${{ !inputs.release && github.event_name == 'push' && secrets.MOON_CACHE_WRITE_TOKEN || secrets.MOON_CACHE_READ_TOKEN }}
       - run: bun run lint
         env: *moon-remote-token
       - run: bun run format:check
         env: *moon-remote-token
       - run: bun run test
         env:
-          MOON_REMOTE_TOKEN: ${{ github.event_name == 'push' && secrets.MOON_CACHE_WRITE_TOKEN || secrets.MOON_CACHE_READ_TOKEN }}
+          MOON_REMOTE_TOKEN: ${{ !inputs.release && github.event_name == 'push' && secrets.MOON_CACHE_WRITE_TOKEN || secrets.MOON_CACHE_READ_TOKEN }}
           SMOKESLASH_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
       - run: bun run build
         env: *moon-remote-token
@@ -103,7 +117,7 @@ jobs:
           fi
 
   apps:
-    environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'moon-cache-write' || '' }}
+    environment: ${{ !inputs.release && github.event_name == 'push' && github.ref == 'refs/heads/main' && 'moon-cache-write' || '' }}
     needs: changes
     if: needs.changes.outputs.apps == 'true'
     runs-on: ubuntu-latest
@@ -134,7 +148,7 @@ jobs:
       # against its base and main's as the baseline. Without the secrets it skips and passes.
       - name: PixelSlash upload
         working-directory: apps/web
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: ${{ !inputs.release && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
         env:
           PIXELSLASH_SERVER: ${{ secrets.PIXELSLASH_SERVER }}
           PIXELSLASH_TOKEN: ${{ secrets.PIXELSLASH_TOKEN }}

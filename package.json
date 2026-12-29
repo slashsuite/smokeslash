@@ -31,14 +31,19 @@
   },
   "devDependencies": {
     "@moonrepo/cli": "2.6.10",
+    "@nx/js": "24.1.1",
+    "@sigstore/bundle": "5.0.1",
     "@types/bun": "catalog:",
     "knip": "6.59.0",
+    "nx": "24.1.1",
     "oxc-parser": "0.164.0",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
+    "sigstore": "5.0.3",
     "typescript": "7.1.2",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "zod": "4.6.6"
   },
   "trustedDependencies": [
     "@moonrepo/cli"
