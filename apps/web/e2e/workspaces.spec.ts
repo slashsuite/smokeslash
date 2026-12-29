@@ -139,7 +139,7 @@ test("both directions clear selection and isolate records and users", async ({ p
     const old = await verify(page, false, []);
     await save(page, "Pier");
     await verify(page, false, [testNote]);
-    await page.getByRole("button", { name: testNote }).click();
+    await page.getByRole("button", { name: testNote, exact: true }).click();
     await note(page).fill("Discard this");
     await choose(page, "Live");
     await confirm(page).click();
@@ -162,12 +162,19 @@ test("both directions clear selection and isolate records and users", async ({ p
 
 test("denial refreshes the previous workspace before restoring writes", async ({ page }) => {
   await start(page);
+  const sibling = await page.context().newPage();
+  await sibling.goto("/workspaces");
+  await note(sibling).fill("Still editing");
+  await note(page).fill("Keep this too");
   await choose(page, "Live");
   expect((await api(page, "deny")).ok()).toBe(true);
   await confirm(page).click();
   await expect(page.getByText(/Request not confirmed/)).toBeVisible();
   await verify(page, false, []);
   await expect(trigger(page)).toHaveCount(0);
+  await expect(trigger(sibling)).toHaveCount(0);
+  await expect(note(sibling)).toHaveValue("Still editing");
+  await expect(note(page)).toHaveValue("Keep this too");
   await save(page, "Pier");
   await verify(page, false, [testNote]);
 });
@@ -255,7 +262,7 @@ test("a late read cannot restore old data in a sibling tab", async ({ page, cont
   release.resolve();
   await loaded;
   await verify(tab, true, []);
-  await expect(tab.getByText(testNote)).toHaveCount(0);
+  await expect(tab.getByText(testNote, { exact: true })).toHaveCount(0);
 });
 
 test("an outstanding save from another tab cannot cross a switch", async ({ page, context }) => {

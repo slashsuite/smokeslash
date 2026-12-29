@@ -87,6 +87,7 @@ function operations(
   enter: () => ReturnType<typeof api.enter>,
   versionOf: () => string,
 ) {
+  const receipts: { capture: string[]; simulation: string[] } = { capture: [], simulation: [] };
   const delivery = (context: Awaited<ReturnType<typeof enter>>) =>
     api.delivery(
       context,
@@ -94,7 +95,7 @@ function operations(
         status: () => {},
         trace: () => {},
         metrics: () => {},
-        capture: () => true,
+        capture: (request, target) => request.scope.kind === "uat" && target === "local",
       },
       "local",
     );
@@ -114,6 +115,7 @@ function operations(
       choices: options,
       records: records.map((text, id) => ({ id, text })),
       report: records.length,
+      receipts: scope.kind === "live" ? receipts.simulation : receipts.capture,
       state:
         scope.kind === "live"
           ? { mode: "live" }
@@ -133,10 +135,9 @@ function operations(
     if (action === "switch") await api.switchTo(context, destination(data));
     else if (action === "save" && typeof data === "string" && data.trim()) {
       const route = await delivery(context);
-      await api.write(
-        context,
-        data + " · " + (route.kind === "capture" ? "Captured locally" : "Simulated locally"),
-      );
+      await api.write(context, data);
+      if (route.kind === "capture") receipts.capture.push("Captured locally: " + data);
+      else receipts.simulation.push("Simulated locally: " + data);
     } else throw new Error("Invalid action");
   }
   return { read, mutate };

@@ -119,7 +119,8 @@ export function PublicEnvironmentMode({
   return placement(state, className);
 }
 
-const placementState = createContext<Environment | null>(null);
+const standalone = Symbol("standalone");
+const placementState = createContext<Environment | typeof standalone>(standalone);
 
 export function EnvironmentMode({
   state,
@@ -172,17 +173,30 @@ function matches(state: Environment, current: WorkspaceChoice) {
   );
 }
 function interactive(c: WorkspaceChoice) {
-  return c.kind === "live" || (c.kind === "uat" && c.name?.trim() && c.workspaceId?.trim());
+  return (
+    c?.kind === "live" ||
+    (c?.kind === "uat" &&
+      typeof c.name === "string" &&
+      c.name.trim() &&
+      typeof c.workspaceId === "string" &&
+      c.workspaceId.trim())
+  );
+}
+function optionsFor(choices: readonly WorkspaceChoice[]) {
+  const list = choices;
+  if (!Array.isArray(choices)) return [];
+  return list.filter(interactive);
 }
 type MenuProps = { session: WorkspaceSession; unsaved?: boolean };
 export function WorkspaceMenu(props: MenuProps) {
   const { state, scope, choices } = props.session;
   const parent = useContext(placementState);
-  const expired = useExpired(state);
-  const options = choices.filter(interactive);
+  const expired = useExpired(state ?? { mode: "unknown" });
+  if (!state || !scope) return null;
+  const options = optionsFor(choices);
   const current = options.find((c) => sameScope(c, scope));
   if (
-    (parent && parent !== state) ||
+    (parent !== standalone && parent !== state) ||
     expired ||
     !current ||
     !matches(state, current) ||
@@ -202,6 +216,8 @@ function Actions({
   const triggerId = useId();
   const [selected, select] = useState<WorkspaceChoice>();
   const [submitted, submit] = useState<Environment>();
+  const [failure, fail] = useState<Environment>();
+  if (failure === state) return <Prose>Switch not verified. Recheck your session.</Prose>;
   if (submitted === state) return null;
   function item(choice: WorkspaceChoice) {
     const active = sameScope(choice, scope);
@@ -249,8 +265,7 @@ function Actions({
                   : { kind: "uat", workspaceId: target.workspaceId },
               );
             } catch {
-              // The host must recover with a fresh snapshot before another attempt.
-              return;
+              fail(state);
             }
           }}
         />

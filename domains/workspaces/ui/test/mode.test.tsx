@@ -128,9 +128,22 @@ test("public, fixed, invalid, expired and revoked sessions have no actions", () 
     { choices: [] },
     { choices: [{ ...scope, name: uat.name }] },
     { choices: [{ kind: "live" } as const] },
-    { choices: [{ ...scope, name: uat.name }, smoke] },
   ]) {
-    // @ts-expect-error The last host incorrectly includes a smoke choice.
     expect(renderToString(<WorkspaceMenu session={{ ...session, ...change }} />)).toBe("");
+  }
+});
+
+test("malformed placements and host choices cannot enable switching", () => {
+  const menu = <WorkspaceMenu session={session} />;
+  for (const state of [null, undefined]) {
+    // @ts-expect-error Invalid host placement.
+    expect(renderToString(<EnvironmentMode state={state} menu={menu} />)).not.toContain(
+      "Workspace:",
+    );
+  }
+  for (const choice of [null, smoke, { kind: "uat", name: 42, workspaceId: "bad" }]) {
+    // @ts-expect-error Deliberately malformed host choice.
+    const choices: WorkspaceSession["choices"] = [{ ...scope, name: uat.name }, choice];
+    expect(renderToString(<WorkspaceMenu session={{ ...session, choices }} />)).toBe("");
   }
 });

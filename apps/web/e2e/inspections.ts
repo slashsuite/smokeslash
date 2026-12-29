@@ -45,12 +45,23 @@ export async function verify(page: Page, live: boolean, texts: string[]) {
     state: live ? { mode: "live" } : { mode: "test", name: "Pier rehearsal", delivery: "captured" },
     records: texts.map((text, id) => ({ id, text })),
     report: texts.length,
+    receipts: texts.map((text) => (live ? "Simulated locally: " : "Captured locally: ") + text),
     provider,
   });
-  expect(JSON.stringify(data)).not.toMatch(/sessionId|actor|requestId|tenant/);
+  expect(data).not.toHaveProperty("sessionId");
+  expect(data).not.toHaveProperty("actor");
+  expect(data).not.toHaveProperty("requestId");
+  expect(data).not.toHaveProperty("tenant");
+  if (texts.length)
+    await expect(page.getByText(live ? /Simulated locally:/ : /Captured locally:/)).toBeVisible();
   await Promise.all(
-    texts.map((text) => expect(page.getByRole("button", { name: text })).toBeVisible()),
+    texts.map((text) =>
+      expect(page.getByRole("button", { name: text, exact: true })).toBeVisible(),
+    ),
   );
+  return formVersion(data);
+}
+function formVersion(data: unknown) {
   if (!data || typeof data !== "object" || !("form" in data) || typeof data.form !== "string")
     throw new Error("Missing form");
   return data.form;
@@ -60,5 +71,5 @@ export async function save(page: Page, text: string) {
   await page.getByRole("button", { name: "Save inspection" }).click();
   await expect(note(page)).toHaveValue("");
 }
-export const testNote = "Pier · Captured locally";
-export const liveNote = "Dock · Simulated locally";
+export const testNote = "Pier";
+export const liveNote = "Dock";

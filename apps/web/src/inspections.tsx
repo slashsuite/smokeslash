@@ -12,6 +12,7 @@ type Snapshot = Omit<WorkspaceSession, "switchTo"> & {
   form: string;
   records: { id: number; text: string }[];
   report: number;
+  receipts: string[];
   provider: string;
 };
 type Mutation = { form: string; action: "save" | "switch"; data: string | WorkspaceScope };
@@ -20,7 +21,12 @@ function snapshot(value: unknown): value is Snapshot {
   if (!value || typeof value !== "object" || !("state" in value) || !("scope" in value))
     return false;
   const { state, scope } = value;
-  return validData(value) && validScope(state, scope);
+  return (
+    validData(value) &&
+    validScope(state, scope) &&
+    "receipts" in value &&
+    Array.isArray(value.receipts)
+  );
 }
 function validScope(state: unknown, scope: unknown) {
   if (
@@ -81,6 +87,7 @@ async function read(action: string): Promise<View> {
 
 function useInspections() {
   const [view, show] = useState<View>("pending");
+  const [draft, edit] = useState<{ form: string; text: string }>();
   const [failed, fail] = useState(false);
   const generation = useRef(0);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -90,7 +97,10 @@ function useInspections() {
     const ticket = ++generation.current;
     show("pending");
     const next = await read(action).catch(() => "offline" as const);
-    if (ticket === generation.current) show(next);
+    if (ticket !== generation.current) return;
+    if (typeof next === "object") edit((old) => (old?.form === next.form ? old : undefined));
+    else if (next === "signedOut") edit(undefined);
+    show(next);
   }, []);
   useEffect(() => {
     const events = new BroadcastChannel("inspections");
@@ -125,6 +135,7 @@ function useInspections() {
     try {
       const response = await request(change.action, change);
       fail(response.status !== 204);
+      if (response.status === 204 && change.action === "save") edit(undefined);
     } catch {
       fail(true);
     }
@@ -135,10 +146,10 @@ function useInspections() {
     busy.current = false;
     await refresh();
   }
-  return { view, refresh, failed, mutate };
+  return { view, refresh, failed, mutate, draft, edit };
 }
 export function Inspections() {
-  const { view, refresh, failed, mutate } = useInspections();
+  const { view, refresh, failed, mutate, draft, edit } = useInspections();
   if (view === "unavailable") return null;
   return (
     <Stack>
@@ -157,7 +168,15 @@ export function Inspections() {
           <Button onClick={() => void refresh()}>Recheck session</Button>
         </>
       )}
-      {typeof view === "object" && <Records key={view.form} view={view} mutate={mutate} />}
+      {typeof view === "object" && (
+        <Records
+          key={view.form}
+          view={view}
+          mutate={mutate}
+          draft={draft?.text ?? ""}
+          edit={(text) => edit({ form: view.form, text })}
+        />
+      )}
     </Stack>
   );
 }
@@ -165,11 +184,14 @@ export function Inspections() {
 function Records({
   view,
   mutate,
+  draft,
+  edit,
 }: {
+  draft: string;
+  edit: (text: string) => void;
   view: Snapshot;
   mutate: (change: Mutation) => Promise<void>;
 }) {
-  const [draft, edit] = useState("");
   const [selected, select] = useState<number>();
   const { form, records } = view;
   const session: WorkspaceSession = {
@@ -190,6 +212,7 @@ function Records({
           {record.text}
         </Button>
       ))}
+      {view.receipts.length > 0 && <Prose>{view.receipts.join(" · ")}</Prose>}
       {selected !== undefined && <Prose>Selected inspection: {records[selected]?.text}</Prose>}
       <Field label="Inspection note">
         <Input value={draft} onChange={(event) => edit(event.target.value)} />
