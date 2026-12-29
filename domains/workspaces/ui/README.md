@@ -34,3 +34,38 @@ Each placement exposes one `role="status"` named `Environment mode`, with
 Only tests carry `data-kind="uat|smoke"`. Only internal tests carry
 `data-delivery="captured|real|unverified"`. Scope queries to the placement
 when a page has several. The host owns the optional menu and its permissions.
+
+## Staff switching
+
+Use the standalone `WorkspaceMenu` with a host-authenticated `WorkspaceSession`.
+To compose it, pass the same immutable state object to both components.
+
+```tsx
+<EnvironmentMode
+  state={session.state}
+  menu={<WorkspaceMenu session={session} unsaved={hasDrafts} />}
+/>
+```
+
+Project `current(context)` into `scope`, `state` and `choices`. Include the
+current choice and only approved alternatives. Give each UAT choice its
+workspaceId and a unique short name matching the indicator. Live needs only
+`kind: "live"`. Omit the menu for fixed services and portals. Unknown, expired,
+smoke and mismatched snapshots or missing alternatives have no switch action.
+A standalone menu shows the current choice on its button. Keep a status
+visible even when the menu disappears.
+
+The host implements `switchTo(scope): Promise<void>`. Block all module actions
+synchronously, then send only the destination scope using authenticated,
+CSRF-protected transport bound to the rendering form version. On the server
+recheck policy and call `switchTo(context, scope)`. Keep the session ID and
+replacement private. See [session fencing](../../../docs/decisions/0009-sessions.md).
+
+Invalidate outstanding loads and notify sibling tabs to revalidate. Get a
+fresh snapshot independently even after denial or a lost response. Never
+retry a mutation automatically. Keep writes locked until verification succeeds,
+or require sign-in. Replace the snapshot object on recovery. Remount all
+scoped modules together, clear caches, selections and drafts and replace
+detail routes with a safe landing page. Recheck restored history entries.
+A tab notification is only an invalidation hint. Fence every server write
+against the form version even when the browser misses a notification.

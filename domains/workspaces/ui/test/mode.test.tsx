@@ -90,3 +90,42 @@ test("name stays at body size in a compact host", () => {
   );
   expect(html).not.toMatch(/text-sm\/5[^>]*><bdi>/);
 });
+
+import { WorkspaceMenu, type WorkspaceSession } from "../src";
+const scope = { kind: "uat", workspaceId: "pier" } as const;
+const session: WorkspaceSession = {
+  state: uat,
+  scope,
+  choices: [{ ...scope, name: uat.name }, { kind: "live" }],
+  async switchTo() {},
+};
+test("the standalone staff menu adds no status when composed", () => {
+  const menu = <WorkspaceMenu session={session} />;
+  const html = renderToString(menu);
+  expect(html).toContain("Workspace: &lt;Pier&gt;");
+  expect(html).not.toContain('role="status"');
+  const header = renderToString(<EnvironmentMode state={uat} menu={menu} />);
+  expect(header.match(/role="status"/g)).toHaveLength(1);
+  expect(header).toContain("Workspace:");
+  expect(renderToString(<EnvironmentMode state={{ mode: "unknown" }} menu={menu} />)).not.toContain(
+    "Workspace:",
+  );
+});
+test("public, fixed, invalid, expired and revoked sessions have no actions", () => {
+  for (const state of [uat, smoke, { mode: "live" } as const]) {
+    expect(render(state)).not.toContain("<button");
+    expect(external(state)).not.toContain("<button");
+  }
+  for (const change of [
+    { state: smoke },
+    { state: { mode: "unknown" } as const },
+    { state: { ...uat, expiresAt: 10 } },
+    { choices: [] },
+    { choices: [{ ...scope, name: uat.name }] },
+    { choices: [{ kind: "live" } as const] },
+    { choices: [{ ...scope, name: uat.name }, smoke] },
+  ]) {
+    // @ts-expect-error The last host incorrectly includes a smoke choice.
+    expect(renderToString(<WorkspaceMenu session={{ ...session, ...change }} />)).toBe("");
+  }
+});
