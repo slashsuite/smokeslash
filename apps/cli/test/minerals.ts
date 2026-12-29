@@ -14,6 +14,8 @@ export function fixture() {
   const retention = new Map<string, number>();
   const actions = new Map<string, number>();
   const journeys = new Set<string>();
+  const approved = new WeakSet<SmokeRun>();
+  const removed = new WeakSet<SmokeRun>();
   const properties = new Set<string>();
 
   function inventoryMatches() {
@@ -93,6 +95,8 @@ export function fixture() {
       };
     },
     checks(run) {
+      const neighbours = runs.filter((owner) => owner !== run);
+      approved.add(run);
       return CHECK_IDS.map((id) => ({
         check: { id, required: true },
         run: () => ({
@@ -100,22 +104,29 @@ export function fixture() {
           status: "passed",
           checkedCount: Number(
             id !== "ownership-cleanup" ||
-              (!bins.has(run.workspaceId) && !receipts.has(run.runId) && inventoryMatches()),
+              (!bins.has(run.workspaceId) &&
+                !receipts.has(run.runId) &&
+                neighbours.every((owner) => runs.includes(owner) || removed.has(owner)) &&
+                inventoryMatches()),
           ),
         }),
       }));
     },
     async cleanup(run) {
+      if (!approved.delete(run)) throw new Error("Unapproved owner");
       return remove(run);
     },
     async retain(run, deadline) {
-      retention.set(run.runId, deadline);
+      approved.delete(run);
+      if (runs.includes(run)) retention.set(run.runId, deadline);
     },
   };
   function remove(run: SmokeRun) {
     const index = runs.indexOf(run);
     if (index < 0) return false;
     runs.splice(index, 1);
+    approved.delete(run);
+    removed.add(run);
     actions.delete(run.runId);
     properties.delete(run.runId);
     journeys.delete(run.runId);

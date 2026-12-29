@@ -213,17 +213,20 @@ test("the host sweeps abandoned and retained samples independently of the worker
   expect((await verifyDeployment(event, host)).verdict).toBe("duplicate");
 });
 
+function otherWorkspace() {
+  return {
+    ...event,
+    kind: "smoke",
+    workspaceId: "other",
+    runId: "other-run",
+    expiresAt: Date.now() + 300000,
+  } as const;
+}
 test.each(["uat", "other"])(
   "deleting %s during cleanup fails independent ownership verification",
   async (id) => {
     const { host, bins } = fixture();
-    await host.provision({
-      ...event,
-      kind: "smoke",
-      workspaceId: "other",
-      runId: "other-run",
-      expiresAt: Date.now() + 300000,
-    });
+    await host.provision(otherWorkspace());
     const cleanup = host.cleanup.bind(host);
     host.cleanup = async (run) => {
       bins.delete(id);
@@ -285,4 +288,29 @@ test("a neighbour can provision and write during cleanup", async () => {
   };
   const first = await verifyDeployment(event, host);
   expect([first.phase, (await other)?.phase]).toEqual(["complete", "complete"]);
+});
+
+test("cleanup cannot remove another owner's workspace and registration together", async () => {
+  const { host, bins } = fixture();
+  const neighbour = otherWorkspace();
+  await host.provision(neighbour);
+  const cleanup = host.cleanup.bind(host);
+  host.cleanup = async (run) => {
+    await cleanup(neighbour);
+    return cleanup(run);
+  };
+  expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "cleanup" });
+  expect(bins.has("other")).toBe(true);
+});
+
+test("cleanup failure after removal leaves no orphaned retention record", async () => {
+  const { host, retention, sweep } = fixture();
+  const cleanup = host.cleanup.bind(host);
+  host.cleanup = async (run) => {
+    await cleanup(run);
+    return false;
+  };
+  expect((await verifyDeployment(event, host)).exitCode).toBe(1);
+  sweep(Infinity);
+  expect(retention.size).toBe(0);
 });
