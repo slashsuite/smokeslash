@@ -31,8 +31,9 @@ function validTest(state: Test) {
 }
 
 function useExpired(state: PublicEnvironment) {
-  const deadline = state?.mode === "test" && validTest(state) ? state.expiresAt : undefined;
-  const now = state?.mode === "test" ? state.serverNow : 0;
+  const test = state?.mode === "test" && validTest(state) ? state : undefined;
+  const deadline = test?.expiresAt;
+  const now = test?.serverNow ?? 0;
   const [expired, setExpired] = useState(false);
   const snapshot = `${now}:${deadline}`;
   const [previous, setPrevious] = useState(snapshot);

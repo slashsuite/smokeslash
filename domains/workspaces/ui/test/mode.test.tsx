@@ -66,6 +66,7 @@ test("invalid or stale snapshots fail closed", () => {
     { ...uat, delivery: undefined },
     { ...uat, serverNow: undefined },
     { ...uat, serverNow: NaN },
+    { ...uat, serverNow: { toString: null } },
     { ...uat, expiresAt: null },
     { ...smoke, expiresAt: undefined },
     { ...smoke, expiresAt: 10 },

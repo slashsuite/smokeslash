@@ -1,4 +1,3 @@
-// Local Vite only. Each synthetic login owns a separate store and identity.
 import type { service, RequestContext } from "@slashsuite/smokeslash-workspaces";
 import type { WorkspaceChoice, WorkspaceScope } from "@slashsuite/smokeslash-workspaces-ui";
 import { runnerImport, type Connect } from "vite";
@@ -157,7 +156,6 @@ async function body(request: IncomingMessage): Promise<unknown> {
 }
 
 export async function workspaceHost(server: { middlewares: Connect.Server }) {
-  // Resolve the workspace package's TypeScript sources only for local servers.
   const { module: engine } = await runnerImport<Engine>("@slashsuite/smokeslash-workspaces", {
     configFile: false,
     ssr: { noExternal: ["@slashsuite/smokeslash-workspaces"] },
