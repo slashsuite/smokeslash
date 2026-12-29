@@ -13,3 +13,5 @@ export * from "./grants.ts";
 export * from "./queue.ts";
 export * from "./receipts.ts";
 export * from "./roles.ts";
+export { createBombadilAdapter } from "./bombadil.ts";
+export * from "./deploy.ts";
