@@ -1,11 +1,8 @@
+import { sessionMethods, type Config } from "./store.js";
 import {
   type Context,
   type RequestContext,
   type Hooks,
-  type IdentityAuthority,
-  type KeyPort,
-  type ReplayStore,
-  type WorkspaceStore,
   requestOf,
   verified,
   issuedContexts,
@@ -14,6 +11,7 @@ import {
 } from "./store.js";
 export {
   MemoryStore,
+  assertIssued,
   type Scope,
   type Context,
   type RequestContext,
@@ -24,6 +22,8 @@ export {
   type ReplayStore,
   type WorkspaceStore,
   type Persistence,
+  type Replacement,
+  type SessionFence,
 } from "./store.js";
 type Route = { issuer: string; audience: string; operation: string; payload: string };
 export type Envelope = Readonly<{ body: string; signature: string }>;
@@ -65,39 +65,21 @@ const clockSkew = 1000;
 function record(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
+const isString = (v: unknown) => typeof v === "string";
+const hasKind = (scope: unknown) => record(scope) && isString(scope.kind);
 function isClaims(v: unknown): v is Claims {
   if (!record(v) || !record(v.context)) return false;
   const c = v.context;
   return (
-    [
-      v.keyId,
-      v.issuer,
-      v.audience,
-      v.operation,
-      v.digest,
-      v.messageId,
-      c.application,
-      c.actor,
-      c.sessionId,
-      c.requestId,
-    ].every((x) => typeof x === "string") &&
+    [v.keyId, v.issuer, v.audience, v.operation, v.digest, v.messageId].every(isString) &&
+    [c.application, c.actor, c.sessionId, c.requestId].every(isString) &&
     [v.issued, v.expires, c.generation, c.issued, c.expires].every(Number.isSafeInteger) &&
     (c.tenant === undefined || typeof c.tenant === "string") &&
     Array.isArray(c.roles) &&
-    c.roles.every((x) => typeof x === "string") &&
-    record(c.scope) &&
-    typeof c.scope.kind === "string"
+    c.roles.every(isString) &&
+    hasKind(c.scope)
   );
 }
-type Config = {
-  application: string;
-  name: string;
-  identity: IdentityAuthority;
-  store: WorkspaceStore;
-  keys: KeyPort;
-  replay: ReplayStore;
-  now?: () => number;
-};
 function authorizer({ application, identity }: Config) {
   return async function authorize(r: RequestContext) {
     requireValid(r.application === application, "wrong application");
@@ -106,13 +88,28 @@ function authorizer({ application, identity }: Config) {
     return Object.freeze([...new Set(roles.map(id))].toSorted());
   };
 }
+function freshness(now: () => number) {
+  return function fresh(c: Omit<Context, symbol>) {
+    requireValid(
+      Number.isSafeInteger(c.issued) &&
+        c.issued <= now() + clockSkew &&
+        c.expires === c.issued + lifetime &&
+        c.expires > now(),
+      "expired context",
+    );
+  };
+}
 export function service(config: Config) {
   const { application, store, now = Date.now } = config;
   id(config.name);
   id(application);
   const trusted = new WeakSet<Context>();
   const authorize = authorizer(config);
+  const currentGeneration = (r: RequestContext) =>
+    store.sessions ? store.sessions.current(r) : store.generation(r);
   async function enter(input: RequestContext, limit?: readonly string[]) {
+    if ("sessionBound" in input && input.sessionBound)
+      requireValid(store.sessions, "session fence required");
     const r = requestOf(input);
     const issued = now();
     const current = await authorize(r);
@@ -121,9 +118,10 @@ export function service(config: Config) {
       roles.every((role) => current.includes(role)),
       "roles changed",
     );
-    const generation = await store.generation(r);
+    const generation = await currentGeneration(r);
     const c = Object.freeze({
       ...r,
+      ...(store.sessions ? { sessionBound: true as const } : {}),
       roles,
       generation,
       issued,
@@ -135,15 +133,7 @@ export function service(config: Config) {
     trusted.add(c);
     return c;
   }
-  function fresh(c: Omit<Context, symbol>) {
-    requireValid(
-      Number.isSafeInteger(c.issued) &&
-        c.issued <= now() + clockSkew &&
-        c.expires === c.issued + lifetime &&
-        c.expires > now(),
-      "expired context",
-    );
-  }
+  const fresh = freshness(now);
   async function check(c: Context) {
     requireValid(trusted.has(c) && (issuedContexts.get(c) ?? 0) > now(), "unverified context");
     fresh(c);
@@ -152,11 +142,13 @@ export function service(config: Config) {
       c.roles.every((role) => roles.includes(role)),
       "roles changed",
     );
-    requireValid((await store.generation(c)) === c.generation, "generation changed");
+    requireValid((await currentGeneration(c)) === c.generation, "generation changed");
     fresh(c);
     requireValid((issuedContexts.get(c) ?? 0) > now(), "expired attempt");
   }
   return {
+    enabled: evaluator(config, check),
+    ...sessionMethods(config, check, now),
     enter: (input: RequestContext) => enter(input),
     check,
     send: sender(config, check),
@@ -172,7 +164,8 @@ export function service(config: Config) {
     async observe(c: Context, h: Hooks) {
       await check(c);
       h.status(c.scope);
-      h.trace(requestOf(c));
+      const { sessionId: _credential, ...trace } = requestOf(c);
+      h.trace(trace);
       h.metrics(c.scope.kind === "live");
     },
     async delivery(c: Context, h: Hooks, target?: string) {
@@ -285,8 +278,21 @@ function receiver(
   };
 }
 
-export function assertIssued(context: Context): number {
-  const deadline = issuedContexts.get(context);
-  requireValid(deadline !== undefined, "unverified context");
-  return deadline;
+function evaluator({ features }: Config, check: (c: Context) => Promise<void>) {
+  const keys = new Set(features?.keys);
+  return async function enabled(c: Context, key: string) {
+    await check(c);
+    if (!features || !keys.has(key)) return false;
+    const { application, tenant, actor, scope } = c;
+    const attributes: Record<string, string> = { targetingKey: actor, application, ...scope };
+    if (tenant) attributes.tenant = tenant;
+    let result: unknown;
+    try {
+      result = await features.client.getBooleanValue(key, false, attributes);
+    } catch {
+      return false;
+    }
+    await check(c);
+    return result === true;
+  };
 }

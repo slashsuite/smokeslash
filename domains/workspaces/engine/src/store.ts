@@ -10,6 +10,7 @@ export const verified = Symbol("verified");
 export const issuedContexts = new WeakMap<Context, number>();
 export type Context = RequestContext &
   Readonly<{
+    sessionBound?: true;
     roles: readonly string[];
     generation: number;
     issued: number;
@@ -25,7 +26,13 @@ export interface Persistence {
   list(context: Context): Result<readonly string[]>;
   cleanup(target: Target, limit: number): Result<{ deleted: number; done: boolean }>;
 }
+export type Replacement = RequestContext & Readonly<{ expires: number; generation: number }>;
+export interface SessionFence {
+  current(request: RequestContext): Result<number>;
+  replace(expected: Context, next: Replacement): Result<void>;
+}
 export interface WorkspaceStore extends Persistence {
+  readonly sessions?: SessionFence;
   create(target: Target, expires?: number): Result<void>;
   membership(target: Target, actor: string, grant: boolean): Result<void>;
   close(target: Target): Result<void>;
@@ -41,7 +48,7 @@ export interface KeyPort {
 }
 export interface Hooks {
   status(scope: Scope): void;
-  trace(attributes: RequestContext): void;
+  trace(attributes: Omit<RequestContext, "sessionId">): void;
   metrics(includeBusiness: boolean): void;
   capture(context: Context, target: string): Result<boolean>;
 }
@@ -55,19 +62,11 @@ export function id(value: string) {
 function scopeOf(scope: Scope): Scope {
   requireValid(scope, "missing scope");
   let clean: Scope;
-  switch (scope.kind) {
-    case "live":
-      clean = { kind: "live" };
-      break;
-    case "uat":
-      clean = { kind: "uat", workspaceId: id(scope.workspaceId) };
-      break;
-    case "smoke":
-      clean = { kind: "smoke", workspaceId: id(scope.workspaceId), runId: id(scope.runId) };
-      break;
-    default:
-      throw new Error("invalid scope");
-  }
+  if (scope.kind === "live") clean = { kind: "live" };
+  else if (scope.kind === "uat") clean = { kind: "uat", workspaceId: id(scope.workspaceId) };
+  else if (scope.kind === "smoke")
+    clean = { kind: "smoke", workspaceId: id(scope.workspaceId), runId: id(scope.runId) };
+  else throw new Error("invalid scope");
   requireValid(clean && Object.keys(clean).length === Object.keys(scope).length, "invalid scope");
   return Object.freeze(clean);
 }
@@ -96,7 +95,27 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
   #spaces = new Map<string, Row>();
   #records = new Map<string, string[]>();
   #claims = new Map<string, { signature: string; token: string; until: number; done: boolean }>();
-  constructor(now = Date.now) {
+  readonly sessions?: SessionFence;
+  #current?: (request: RequestContext) => number;
+  constructor(now = Date.now, fence?: (expected: RequestContext, next?: Replacement) => boolean) {
+    if (fence) {
+      const current = (r: RequestContext) => {
+        requireValid(Object.is(fence(r), true), "stale session");
+        return this.generation(r);
+      };
+      this.#current = current;
+      this.sessions = {
+        current,
+        replace: (expected, next) => {
+          this.#key(expected);
+          requireValid(this.generation(next) === next.generation, "generation changed");
+          requireValid(
+            next.expires > now() && Object.is(fence(expected, next), true),
+            "stale session",
+          );
+        },
+      };
+    }
     this.#now = now;
   }
   #target(t: Boundary) {
@@ -158,7 +177,9 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
   }
   #key(c: Context) {
     requireValid((issuedContexts.get(c) ?? 0) > this.#now(), "unverified context");
-    requireValid(this.generation(c) === c.generation && c.expires > this.#now(), "stale context");
+    requireValid(!c.sessionBound || this.#current, "session fence required");
+    const generation = this.#current ? this.#current(c) : this.generation(c);
+    requireValid(generation === c.generation && c.expires > this.#now(), "stale context");
     return boundary(c);
   }
   write(c: Context, value: string, validUntil = c.expires) {
@@ -200,4 +221,83 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
     requireValid(claim && claim.token === token && !claim.done, "lost lease");
     claim.done = true;
   }
+}
+
+export function assertIssued(context: Context): number {
+  const deadline = issuedContexts.get(context);
+  requireValid(deadline !== undefined, "unverified context");
+  return deadline;
+}
+
+type Attributes = Record<string, string>;
+type Choice = Exclude<Scope, { kind: "smoke" }>;
+export type Config = {
+  application: string;
+  name: string;
+  identity: IdentityAuthority;
+  store: WorkspaceStore;
+  keys: KeyPort;
+  replay: ReplayStore;
+  now?: () => number;
+  switching?: {
+    lifetimeMs: number;
+    permitted(context: Context): Result<readonly Choice[]>;
+  };
+  features?: {
+    keys: readonly string[];
+    client: {
+      getBooleanValue(key: string, fallback: boolean, context: Attributes): Promise<boolean>;
+    };
+  };
+};
+
+export function sessionMethods(
+  { store, switching }: Config,
+  check: (c: Context) => Promise<void>,
+  now: () => number,
+) {
+  if (switching)
+    requireValid(
+      typeof store.sessions?.current === "function" && typeof store.sessions.replace === "function",
+      "session fence required",
+    );
+  async function choices(c: Context) {
+    if (!switching || c.scope.kind === "smoke") return [];
+    const candidates = await switching.permitted(c);
+    const allowed = await Promise.allSettled(
+      candidates.map(async (candidate) => {
+        const scope = scopeOf(candidate);
+        requireValid(scope.kind !== "smoke", "interactive scope required");
+        await store.generation(requestOf({ ...c, scope }));
+        return scope;
+      }),
+    );
+    return allowed.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  }
+  return {
+    async current(c: Context) {
+      await check(c);
+      const permitted = await choices(c);
+      await check(c);
+      return { scope: c.scope, choices: permitted };
+    },
+    async switchTo(c: Context, destination: Choice) {
+      const scope = scopeOf(destination);
+      await check(c);
+      requireValid(switching && store.sessions, "fixed session");
+      const permitted = await choices(c);
+      requireValid(
+        permitted.some((s) => JSON.stringify(s) === JSON.stringify(scope)),
+        "destination denied",
+      );
+      const next = requestOf({ ...c, scope, sessionId: crypto.randomUUID() });
+      const generation = await store.generation(next);
+      await check(c);
+      const expires = now() + switching.lifetimeMs;
+      requireValid(Number.isSafeInteger(expires) && expires > now(), "invalid expiry");
+      const replacement = Object.freeze({ ...next, generation, expires });
+      await store.sessions.replace(c, replacement);
+      return replacement;
+    },
+  };
 }
