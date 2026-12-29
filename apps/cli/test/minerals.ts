@@ -16,29 +16,35 @@ export function fixture() {
   const bins = new Map([["uat", ["cobalt"]]]);
   const runs: SmokeRun[] = [];
   const receipts = new Map<string, string[]>();
-  const retention = new Map<string, number>();
+  const retention = new Map<string, { deadline: number; snapshot: string }>();
   const actions = new Map<string, number>();
   const journeys = new Set<string>();
 
   const removed = new WeakSet<SmokeRun>();
   const properties = new Set<string>();
 
+  function snapshot({ workspaceId, runId }: SmokeRun) {
+    return JSON.stringify([bins.get(workspaceId), receipts.get(runId)]);
+  }
+
   function inventoryMatches() {
+    const owners = new Set(runs.map((run) => run.workspaceId));
+    owners.add("uat");
     if (
-      bins.size !== runs.length + 1 ||
-      receipts.size !== runs.length ||
-      bins.get("uat")?.join() !== "cobalt"
+      JSON.stringify(bins.get("uat")) !== JSON.stringify(["cobalt"]) ||
+      [...bins.keys()].some((id) => !owners.has(id)) ||
+      [...receipts.keys()].some((id) => !runs.some((run) => run.runId === id))
     )
       return false;
-    return runs.every(({ runId, workspaceId }) => {
+    return runs.every((run) => {
+      const { runId } = run;
+      const retained = retention.get(runId);
+      if (retained) return snapshot(run) === retained.snapshot;
       const samples = journeys.has(runId) ? ["amber"] : [];
       const captures = journeys.has(runId) ? [runId + ":amber"] : [];
       const count = actions.get(runId) ?? 0;
       for (let i = 0; i < count; i++) samples.push("ruby");
-      return (
-        JSON.stringify(samples) === JSON.stringify(bins.get(workspaceId)) &&
-        JSON.stringify(captures) === JSON.stringify(receipts.get(runId))
-      );
+      return snapshot(run) === JSON.stringify([samples, captures]);
     });
   }
 
@@ -123,7 +129,7 @@ export function fixture() {
       return remove(run);
     },
     async retain(run, deadline) {
-      if (runs.includes(run)) retention.set(run.runId, deadline);
+      if (runs.includes(run)) retention.set(run.runId, { deadline, snapshot: snapshot(run) });
     },
   };
   function remove(run: SmokeRun) {
@@ -141,7 +147,7 @@ export function fixture() {
   }
   function sweep(now: number) {
     for (const run of runs.slice()) {
-      if (now >= (retention.get(run.runId) ?? run.expiresAt)) remove(run);
+      if (now >= (retention.get(run.runId)?.deadline ?? run.expiresAt)) remove(run);
     }
   }
   return { host, bins, receipts, runs, retention, claims, sweep, recordRuby };

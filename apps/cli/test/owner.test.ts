@@ -120,3 +120,17 @@ test("a rejected guard during the final ownership check blocks verification", as
     }));
   expect((await verifyDeployment(event, host)).exitCode).toBe(1);
 });
+
+test("retained missing captures do not block the next healthy run", async () => {
+  const { host, receipts } = fixture();
+  const explore = host.explore.bind(host);
+  host.explore = async (run, guard) => {
+    await explore(run, guard);
+    receipts.get(run.runId)!.length = 0;
+    return true;
+  };
+  expect((await verifyDeployment(event, host)).exitCode).toBe(1);
+  host.explore = explore;
+  expect((await verifyDeployment({ ...event, deploymentId: "next" }, host)).exitCode).toBe(0);
+  expect([...receipts.values()]).toEqual([[]]);
+});

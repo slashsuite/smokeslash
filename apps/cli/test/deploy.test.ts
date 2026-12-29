@@ -131,7 +131,7 @@ test.each([
   host.evidence = async (run) => ({ ...(await evidence(run)), ...change });
   expect(await verifyDeployment(event, host)).toMatchObject({ phase: "proof", exitCode: 1 });
   const run = runs[0]!;
-  expect(retention.get(run.runId)).toBe(run.expiresAt + 86400000);
+  expect(retention.get(run.runId)?.deadline).toBe(run.expiresAt + 86400000);
   expect(bins.has(run.workspaceId)).toBe(true);
 });
 
