@@ -2,6 +2,7 @@ import {
   assertIssued,
   type Context,
   type RequestContext,
+  type Replacement,
   type WorkspaceStore,
 } from "@slashsuite/smokeslash-workspaces";
 import { sql } from "drizzle-orm";
@@ -15,6 +16,7 @@ type Options = {
   db: BunSQLDatabase;
   admin: BunSQLDatabase;
   now?: () => number;
+  sessionFence?: (tx: Tx, expected: RequestContext, next?: Replacement) => Promise<boolean>;
   records: {
     insert(tx: Tx, c: Context, value: string): Promise<void>;
     select(tx: Tx, c: Context): Promise<readonly string[]>;
@@ -107,9 +109,35 @@ function lifecycle({ admin, now }: Options) {
   }
   return { clock, checkTime, manage };
 }
+async function membership(
+  tx: Tx,
+  r: RequestContext,
+  checkTime: ReturnType<typeof lifecycle>["checkTime"],
+) {
+  let generation = 0,
+    key = "";
+  let deadline: string | null = null;
+  if (r.scope.kind !== "live") {
+    key = boundary(r);
+    const row = await lock(tx, key, false);
+    open(row.state);
+    deadline = row.deadline;
+    await checkTime(tx, key, deadline);
+    const [member] = await tx.execute<{ generation: string }>(
+      sql`select generation from smokeslash_member where boundary=${key} and actor=${id(r.actor)}`,
+    );
+    if (!member) throw new Error("membership required");
+    generation = Number(member.generation);
+  }
+  return { generation, key, deadline };
+}
 function scoped(options: Options) {
   const { db } = options;
   const { checkTime, manage } = lifecycle(options);
+  const fence = options.sessionFence;
+  async function verify(tx: Tx, r: RequestContext, next?: Replacement) {
+    if (!fence || !Object.is(await fence(tx, r, next), true)) throw new Error("stale session");
+  }
   async function checked<T>(
     r: RequestContext,
     fn: (tx: Tx, generation: number, check: () => Promise<void>) => Promise<T>,
@@ -122,21 +150,7 @@ function scoped(options: Options) {
           assertIssued(c);
           await stamp(tx, c);
         }
-        let generation = 0,
-          key = "";
-        let deadline: string | null = null;
-        if (r.scope.kind !== "live") {
-          key = boundary(r);
-          const row = await lock(tx, key, false);
-          open(row.state);
-          deadline = row.deadline;
-          await checkTime(tx, key, deadline);
-          const [member] = await tx.execute<{ generation: string }>(
-            sql`select generation from smokeslash_member where boundary=${key} and actor=${id(r.actor)}`,
-          );
-          if (!member) throw new Error("membership required");
-          generation = Number(member.generation);
-        }
+        const { generation, key, deadline } = await membership(tx, r, checkTime);
         if (c && generation !== c.generation) throw new Error("generation changed");
         const check = () => checkTime(tx, key, deadline, { c, validUntil: until });
         return fn(tx, generation, check);
@@ -152,6 +166,9 @@ function scoped(options: Options) {
       async (tx, _generation, check) => {
         await check();
         const result = await fn(tx);
+        // Lock the session after speculative work. A concurrent replacement
+        // that committed first must roll this transaction back.
+        if (fence) await verify(tx, c);
         await check();
         return result;
       },
@@ -159,13 +176,33 @@ function scoped(options: Options) {
       until,
     );
   }
-  return { checked, withScope };
+  const sessions = fence && {
+    current: (r: RequestContext) => db.transaction((tx) => verify(tx, r), isolation),
+    replace: (c: Context, next: Replacement) =>
+      checked(
+        c,
+        async (tx, _generation, check) => {
+          const destination = await membership(tx, next, checkTime);
+          if (destination.generation !== next.generation) throw new Error("generation changed");
+          await check();
+          await verify(tx, c, next);
+          await checkTime(tx, destination.key, destination.deadline, {
+            c,
+            validUntil: next.expires,
+          });
+          await check();
+        },
+        c,
+      ),
+  };
+  return { checked, withScope, sessions };
 }
 export function postgresStore(options: Options): WorkspaceStore {
   const { admin, records } = options;
   const { clock, manage } = lifecycle(options);
-  const { checked, withScope } = scoped(options);
+  const { checked, withScope, sessions } = scoped(options);
   return {
+    ...(sessions ? { sessions } : {}),
     async create(t, expires) {
       const key = boundary(t);
       if (t.scope.kind === "smoke" ? !Number.isSafeInteger(expires) : expires !== undefined)

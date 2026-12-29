@@ -272,3 +272,5 @@ export function storeContract(factory: (now: () => number) => Promise<WorkspaceS
     });
   });
 }
+
+export { sessionContract } from "./session-contract.ts";

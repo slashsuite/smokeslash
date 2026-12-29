@@ -1,3 +1,4 @@
+import { sessionMethods, type SessionOptions } from "./sessions.js";
 import {
   type Context,
   type RequestContext,
@@ -14,6 +15,7 @@ import {
 } from "./store.js";
 export {
   MemoryStore,
+  assertIssued,
   type Scope,
   type Context,
   type RequestContext,
@@ -24,6 +26,8 @@ export {
   type ReplayStore,
   type WorkspaceStore,
   type Persistence,
+  type Replacement,
+  type SessionFence,
 } from "./store.js";
 type Route = { issuer: string; audience: string; operation: string; payload: string };
 export type Envelope = Readonly<{ body: string; signature: string }>;
@@ -89,7 +93,7 @@ function isClaims(v: unknown): v is Claims {
     typeof c.scope.kind === "string"
   );
 }
-type Config = {
+type Config = SessionOptions & {
   application: string;
   name: string;
   identity: IdentityAuthority;
@@ -104,6 +108,17 @@ function authorizer({ application, identity }: Config) {
     const roles = await identity.authorize(r);
     requireValid(Array.isArray(roles), "ended session");
     return Object.freeze([...new Set(roles.map(id))].toSorted());
+  };
+}
+function freshness(now: () => number) {
+  return function fresh(c: Omit<Context, symbol>) {
+    requireValid(
+      Number.isSafeInteger(c.issued) &&
+        c.issued <= now() + clockSkew &&
+        c.expires === c.issued + lifetime &&
+        c.expires > now(),
+      "expired context",
+    );
   };
 }
 export function service(config: Config) {
@@ -122,8 +137,10 @@ export function service(config: Config) {
       "roles changed",
     );
     const generation = await store.generation(r);
+    await store.sessions?.current(r);
     const c = Object.freeze({
       ...r,
+      ...(store.sessions ? { sessionBound: true as const } : {}),
       roles,
       generation,
       issued,
@@ -135,15 +152,7 @@ export function service(config: Config) {
     trusted.add(c);
     return c;
   }
-  function fresh(c: Omit<Context, symbol>) {
-    requireValid(
-      Number.isSafeInteger(c.issued) &&
-        c.issued <= now() + clockSkew &&
-        c.expires === c.issued + lifetime &&
-        c.expires > now(),
-      "expired context",
-    );
-  }
+  const fresh = freshness(now);
   async function check(c: Context) {
     requireValid(trusted.has(c) && (issuedContexts.get(c) ?? 0) > now(), "unverified context");
     fresh(c);
@@ -153,10 +162,12 @@ export function service(config: Config) {
       "roles changed",
     );
     requireValid((await store.generation(c)) === c.generation, "generation changed");
+    await store.sessions?.current(c);
     fresh(c);
     requireValid((issuedContexts.get(c) ?? 0) > now(), "expired attempt");
   }
   return {
+    ...sessionMethods(config, check, now),
     enter: (input: RequestContext) => enter(input),
     check,
     send: sender(config, check),
@@ -254,6 +265,7 @@ function receiver(
     const prior = claims.context;
     fresh(prior);
     const c = await enter(prior, prior.roles);
+    requireValid(!prior.sessionBound || c.sessionBound, "session fence required");
     requireValid(c.generation === prior.generation, "generation changed");
 
     if (local !== undefined) {
@@ -283,10 +295,4 @@ function receiver(
       issuedContexts.delete(c);
     }
   };
-}
-
-export function assertIssued(context: Context): number {
-  const deadline = issuedContexts.get(context);
-  requireValid(deadline !== undefined, "unverified context");
-  return deadline;
 }

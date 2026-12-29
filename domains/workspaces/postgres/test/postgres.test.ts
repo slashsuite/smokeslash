@@ -1,3 +1,4 @@
+import { testSessions } from "./sessions.ts";
 import { SQL } from "bun";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
@@ -61,7 +62,7 @@ afterAll(async () => {
   await root.close();
 });
 beforeEach(async () => {
-  await owner`truncate notes,smokeslash_workspace,smokeslash_member`;
+  await owner`truncate host_sessions,notes,smokeslash_workspace,smokeslash_member`;
 });
 type Records = Parameters<typeof postgresStore>[0]["records"];
 const records: Records = {
@@ -100,11 +101,7 @@ function makeService(store: ReturnType<typeof postgresStore>, now: () => number)
     store,
     replay: new MemoryStore(),
     identity: { authorize: () => [] },
-    keys: {
-      key: () => {
-        throw new Error("unused");
-      },
-    },
+    keys: { key: async () => Promise.reject(new Error("unused")) },
   });
 }
 async function fixture(db = pool, callbacks = records) {
@@ -113,9 +110,8 @@ async function fixture(db = pool, callbacks = records) {
   await store.create(uat);
   await store.create(smoke, Date.now() + 60000);
   await Promise.all([uat, smoke].map(async (t) => store.membership(t, t.actor, true)));
-  const contexts = await Promise.all(
-    [live, { ...live, tenant: "west" }, uat, smoke].map(api.enter),
-  );
+  const inputs = [live, { ...live, tenant: "west" }, uat, smoke];
+  const contexts = await Promise.all(inputs.map(api.enter));
   return { api, store, contexts, c: await api.enter(uat) };
 }
 function isolated(rows: readonly string[], expected: string) {
@@ -301,3 +297,5 @@ test("rejects tenant ids that cannot round-trip through PostgreSQL text", async 
   await expect(api.write(a, "private")).rejects.toThrow("invalid id");
   await expect(api.list(b)).rejects.toThrow("invalid id");
 });
+
+testSessions(owner, app, { db: pool, admin, records });

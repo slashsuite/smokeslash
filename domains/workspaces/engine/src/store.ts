@@ -10,6 +10,7 @@ export const verified = Symbol("verified");
 export const issuedContexts = new WeakMap<Context, number>();
 export type Context = RequestContext &
   Readonly<{
+    sessionBound?: true;
     roles: readonly string[];
     generation: number;
     issued: number;
@@ -25,7 +26,13 @@ export interface Persistence {
   list(context: Context): Result<readonly string[]>;
   cleanup(target: Target, limit: number): Result<{ deleted: number; done: boolean }>;
 }
+export type Replacement = RequestContext & Readonly<{ expires: number; generation: number }>;
+export interface SessionFence {
+  current(request: RequestContext): Result<void>;
+  replace(expected: Context, next: Replacement): Result<void>;
+}
 export interface WorkspaceStore extends Persistence {
+  readonly sessions?: SessionFence;
   create(target: Target, expires?: number): Result<void>;
   membership(target: Target, actor: string, grant: boolean): Result<void>;
   close(target: Target): Result<void>;
@@ -52,7 +59,7 @@ export function id(value: string) {
   requireValid(typeof value === "string" && value.trim(), "invalid id");
   return value;
 }
-function scopeOf(scope: Scope): Scope {
+export function scopeOf(scope: Scope): Scope {
   requireValid(scope, "missing scope");
   let clean: Scope;
   switch (scope.kind) {
@@ -96,7 +103,25 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
   #spaces = new Map<string, Row>();
   #records = new Map<string, string[]>();
   #claims = new Map<string, { signature: string; token: string; until: number; done: boolean }>();
-  constructor(now = Date.now) {
+  readonly sessions?: SessionFence;
+  #current?: (request: RequestContext) => void;
+  constructor(now = Date.now, fence?: (expected: RequestContext, next?: Replacement) => boolean) {
+    if (fence) {
+      const current = (r: RequestContext) =>
+        requireValid(Object.is(fence(r), true), "stale session");
+      this.#current = current;
+      this.sessions = {
+        current,
+        replace: (expected, next) => {
+          this.#key(expected);
+          requireValid(this.generation(next) === next.generation, "generation changed");
+          requireValid(
+            next.expires > now() && Object.is(fence(expected, next), true),
+            "stale session",
+          );
+        },
+      };
+    }
     this.#now = now;
   }
   #target(t: Boundary) {
@@ -159,6 +184,7 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
   #key(c: Context) {
     requireValid((issuedContexts.get(c) ?? 0) > this.#now(), "unverified context");
     requireValid(this.generation(c) === c.generation && c.expires > this.#now(), "stale context");
+    this.#current?.(c);
     return boundary(c);
   }
   write(c: Context, value: string, validUntil = c.expires) {
@@ -200,4 +226,10 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
     requireValid(claim && claim.token === token && !claim.done, "lost lease");
     claim.done = true;
   }
+}
+
+export function assertIssued(context: Context): number {
+  const deadline = issuedContexts.get(context);
+  requireValid(deadline !== undefined, "unverified context");
+  return deadline;
 }
