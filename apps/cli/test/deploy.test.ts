@@ -203,7 +203,13 @@ test.each(["uat", "other"])(
   "deleting %s during cleanup fails independent ownership verification",
   async (id) => {
     const { host, bins } = fixture();
-    bins.set("other", ["amber"]);
+    await host.provision({
+      ...event,
+      kind: "smoke",
+      workspaceId: "other",
+      runId: "other-run",
+      expiresAt: Date.now() + 300000,
+    });
     const cleanup = host.cleanup.bind(host);
     host.cleanup = async (run) => {
       bins.delete(id);
@@ -240,4 +246,29 @@ test("journey samples cannot substitute for Bombadil coverage", async () => {
     return true;
   };
   expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "proof" });
+});
+
+test("foreign writes during exploration fail before cleanup", async () => {
+  const { host, bins } = fixture();
+  const explore = host.explore.bind(host);
+  host.explore = async (run, guard) => {
+    bins.set("other", ["ruby"]);
+    return explore(run, guard);
+  };
+  expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "proof" });
+});
+
+test("a neighbour can provision and write during cleanup", async () => {
+  const { host } = fixture();
+  const cleanup = host.cleanup.bind(host);
+  let other: ReturnType<typeof verifyDeployment> | undefined;
+  host.cleanup = async (run) => {
+    if (run.deploymentId === event.deploymentId) {
+      other = verifyDeployment({ ...event, deploymentId: "next" }, host);
+      await Promise.resolve();
+    }
+    return cleanup(run);
+  };
+  const first = await verifyDeployment(event, host);
+  expect([first.phase, (await other)?.phase]).toEqual(["complete", "complete"]);
 });

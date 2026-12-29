@@ -9,10 +9,10 @@ const executable = process.env.SMOKESLASH_BOMBADIL;
 test.runIf(executable).each(["ruby", "corrupt"])(
   "Bombadil explores the disposable mineral counter with %s",
   async (mineral) => {
-    const { host, bins } = fixture();
+    const { host, recordRuby } = fixture();
     const root = mkdtempSync(join(tmpdir(), "minerals-"));
     let write: ((observe: boolean) => Promise<void>) | undefined;
-    let actions = 0;
+
     let observations = 0;
     const server = Bun.serve({
       hostname: "127.0.0.1",
@@ -41,14 +41,13 @@ test.runIf(executable).each(["ruby", "corrupt"])(
             observations++;
             return;
           }
-          bins.get(run.workspaceId)?.push("ruby");
-          actions++;
+          recordRuby(run);
         };
         return adapter(run, guard);
       };
       host.evidence = async (run) => ({
         ...(await evidence(run)),
-        actions,
+
         properties: observations,
       });
       const result = await verifyDeployment(
