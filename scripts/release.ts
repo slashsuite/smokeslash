@@ -1,31 +1,25 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout } from "node:timers/promises";
-import { bundleFromJSON, bundleToJSON } from "@sigstore/bundle";
-import { verify } from "sigstore";
 import { z } from "zod";
-import { changes, initial, packageName } from "./release-version-actions.ts";
+import {
+  get,
+  github,
+  hash,
+  observePublication,
+  prepareVerifier,
+  published,
+  readRegistry,
+  ref,
+  registry,
+  repo,
+  semver,
+  sri,
+  type Registry,
+} from "./release-propagation.ts";
+import { changes, initial } from "./release-version-actions.ts";
 
-const repo = "slashsuite/smokeslash";
-const github = "https://api.github.com/repos/" + repo;
-const registry = "https://registry.npmjs.org";
-const ref = "refs/heads/main";
-const predicate = "https://slsa.dev/provenance/v1";
-const hash = z.string().regex(/^[a-f0-9]{40}$/);
-const semver = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
-const manifest = z.object({
-  name: z.literal(packageName),
-  version: z.string(),
-  dist: z.object({ integrity: z.string(), tarball: z.string() }),
-});
-const packument = z.object({
-  "dist-tags": z.object({ latest: semver }),
-  versions: z.record(z.string(), manifest),
-});
-type Registry = z.infer<typeof packument>;
 const bootstrapIntegrity =
   "sha512-iJ3fssPuF4U6q/C5avg/v2rsh2zjyK0TGec4fEkLNJ8JSRrhVgIgD/Z2qZaulPdRtF6KfM+3aNhKuxR/qP4iWg==";
 const stageIntegrity =
@@ -34,80 +28,6 @@ const stageIntegrity =
 function git(...args: string[]) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
-function sri(bytes: Uint8Array) {
-  return "sha512-" + createHash("sha512").update(bytes).digest("base64");
-}
-
-async function get(url: string, missing = false) {
-  const headers = new Headers({ "Cache-Control": "no-cache" });
-  if (url.startsWith(github + "/")) headers.set("Authorization", "Bearer " + process.env.GH_TOKEN);
-  const response = await fetch(url, { headers, redirect: "error" });
-  if (!response.ok && !(missing && response.status === 404))
-    throw new Error(url + ": " + response.status);
-  return response;
-}
-
-export function provenance(payload: unknown, version: string, bytes: Uint8Array) {
-  const workflow = z.object({
-    ref: z.literal(ref),
-    repository: z.literal("https://github.com/" + repo),
-    path: z.literal(".github/workflows/release.yml"),
-  });
-  const source = z.object({
-    uri: z.literal("git+https://github.com/" + repo + "@" + ref),
-    digest: z.object({ gitCommit: hash }),
-  });
-  const build = z.object({
-    externalParameters: z.object({ workflow }),
-    resolvedDependencies: z.tuple([source]),
-  });
-  const subject = z.object({
-    name: z.literal("pkg:npm/%40slashsuite/smokeslash@" + version),
-    digest: z.object({ sha512: z.literal(createHash("sha512").update(bytes).digest("hex")) }),
-  });
-  const statement = z
-    .object({
-      _type: z.literal("https://in-toto.io/Statement/v1"),
-      predicateType: z.literal(predicate),
-      subject: z.tuple([subject]),
-      predicate: z.object({ buildDefinition: build }),
-    })
-    .parse(payload);
-  return statement.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit;
-}
-
-async function published(data: Registry, version: string) {
-  const entry = data.versions[version];
-  assert(entry && entry.version === version);
-  const url = registry + "/" + packageName + "/-/smokeslash-" + version + ".tgz";
-  assert.equal(entry.dist.tarball, url);
-  const bytes = Buffer.from(await (await get(url)).arrayBuffer());
-  assert.equal(sri(bytes), entry.dist.integrity, "Registry archive integrity mismatch");
-  const response = await get(
-    registry + "/-/npm/v1/attestations/@slashsuite%2fsmokeslash@" + version,
-  );
-  const { attestations } = z
-    .object({
-      attestations: z.array(z.object({ predicateType: z.string(), bundle: z.unknown() })),
-    })
-    .parse(await response.json());
-  const bundle = bundleToJSON(
-    bundleFromJSON(attestations.find((a) => a.predicateType === predicate)?.bundle),
-  );
-  assert(bundle.dsseEnvelope?.payloadType === "application/vnd.in-toto+json");
-  const payload: unknown = JSON.parse(
-    Buffer.from(bundle.dsseEnvelope.payload, "base64").toString(),
-  );
-  const sha = provenance(payload, version, bytes);
-  await verify(bundle, {
-    certificateIssuer: "https://token.actions.githubusercontent.com",
-    certificateIdentityURI:
-      "^https://github\\.com/slashsuite/smokeslash/\\.github/workflows/release\\.yml@refs/heads/main$",
-    certificateOIDs: { "1.3.6.1.4.1.57264.1.2": "push", "1.3.6.1.4.1.57264.1.3": sha },
-  });
-  return { sha, bytes };
-}
-
 function archive(version: string) {
   const directory = z.string().min(1).parse(process.env.SMOKESLASH_PACK_DIR);
   mkdirSync(directory);
@@ -133,13 +53,12 @@ const remote = {
     process.stdout.write("Stale main push, skipping " + sha + "\n");
     return false;
   },
-  async registry() {
-    return packument.parse(await (await get(registry + "/@slashsuite%2fsmokeslash")).json());
-  },
+  registry: readRegistry,
   async released(version: string) {
     return (await get(github + "/releases/tags/v" + version, true)).ok;
   },
   published,
+  prepareVerifier,
   archive,
   publish(path: string) {
     execFileSync(
@@ -203,8 +122,7 @@ async function verified(
   return { sha, version };
 }
 
-export async function inspect(io = remote) {
-  const data = await io.registry();
+async function inspectRegistry(data: Registry, io: typeof remote) {
   const tags = io.tags();
   const { latest, previous, missing } = history(data, tags);
   const base = await verified(data, latest, tags, io);
@@ -223,15 +141,15 @@ export async function inspect(io = remote) {
   return { base, repair: { tag: "v" + latest, sha: base.sha, notes, createTag: missing } };
 }
 
-// Registry reads can lag a successful write. Never retry the publish command.
-async function readPublished(io: typeof remote, version: string, retries = 5): Promise<Registry> {
-  const data = await io.registry();
-  if (data.versions[version] || retries === 0) return data;
-  await setTimeout(5000);
-  return readPublished(io, version, retries - 1);
+export async function inspect(io = remote) {
+  return inspectRegistry(await io.registry(), io);
 }
 
-export async function publish(sha: string, io = remote) {
+export async function publish(
+  sha: string,
+  io = remote,
+  time?: Parameters<typeof observePublication>[3],
+) {
   if (!(await io.current(sha))) return undefined;
   const { base, repair } = await inspect(io);
   assert(!repair, "Reconcile the previous release before publishing");
@@ -239,16 +157,16 @@ export async function publish(sha: string, io = remote) {
   if (!plan) return undefined;
   const notes = await plan.prepare(false);
   const { path, bytes } = io.archive(plan.version);
-  const check = await inspect(io);
+  const previous = await io.registry();
+  const check = await inspectRegistry(previous, io);
   assert.deepEqual(check, { base }, "Release history changed during testing");
+  // Fetch Sigstore trust material before publishing so verification needs no network after the write.
+  const verifier = await io.prepareVerifier(sha);
   if (!(await io.current(sha))) return undefined;
   assert(bytes.equals(readFileSync(path)), "Tested archive changed before publication");
+  const snapshot = structuredClone(previous);
   io.publish(path);
-  const data = await readPublished(io, plan.version);
-  assert.equal(data["dist-tags"].latest, plan.version);
-  const proof = await io.published(data, plan.version);
-  assert.equal(proof.sha, sha);
-  assert(bytes.equals(proof.bytes), "Downloaded archive differs from tested bytes");
+  await observePublication(io, snapshot, { version: plan.version, sha, bytes, verifier }, time);
   return { tag: "v" + plan.version, sha, notes, createTag: true };
 }
 
