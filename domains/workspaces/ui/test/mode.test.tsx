@@ -141,6 +141,13 @@ test("malformed placements and host choices cannot enable switching", () => {
       "Workspace:",
     );
   }
+  // @ts-expect-error A non-string value must not be coerced to a delivery label.
+  const malformed: WorkspaceSession = { ...session, state: { ...uat, delivery: ["captured"] } };
+  const header = renderToString(
+    <EnvironmentMode state={malformed.state} menu={<WorkspaceMenu session={malformed} />} />,
+  );
+  expect(header).toContain("Environment unknown");
+  expect(header).not.toContain("Workspace:");
   for (const choice of [null, smoke, { kind: "uat", name: 42, workspaceId: "bad" }]) {
     // @ts-expect-error Deliberately malformed host choice.
     const choices: WorkspaceSession["choices"] = [{ ...scope, name: uat.name }, choice];

@@ -122,6 +122,10 @@ export function PublicEnvironmentMode({
 const standalone = Symbol("standalone");
 const placementState = createContext<Environment | typeof standalone>(standalone);
 
+function validDelivery(value: unknown) {
+  return typeof value === "string" && Object.hasOwn(labels, value);
+}
+
 export function EnvironmentMode({
   state,
   className,
@@ -129,10 +133,7 @@ export function EnvironmentMode({
 }: Placement & { state: Environment; menu?: ReactNode }) {
   const invalid =
     state?.mode === "test" &&
-    (typeof state.name !== "string" ||
-      !state.name.trim() ||
-      typeof state.delivery !== "string" ||
-      !Object.hasOwn(labels, state.delivery));
+    (typeof state.name !== "string" || !state.name.trim() || !validDelivery(state.delivery));
   return (
     <Stack gap="sm">
       {invalid
@@ -167,7 +168,7 @@ function matches(state: Environment, current: WorkspaceChoice) {
     state.mode === "test" &&
     state.kind === "uat" &&
     validTest(state) &&
-    Object.hasOwn(labels, state.delivery) &&
+    validDelivery(state.delivery) &&
     current.kind === "uat" &&
     current.name === state.name
   );

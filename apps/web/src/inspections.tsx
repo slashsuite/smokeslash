@@ -94,6 +94,7 @@ function useInspections() {
   const busy = useRef(false);
   const navigate = useNavigate();
   const refresh = useCallback(async (action = "current") => {
+    if (action === "login") fail(false);
     const ticket = ++generation.current;
     show("pending");
     const next = await read(action).catch(() => "offline" as const);
@@ -157,9 +158,7 @@ export function Inspections() {
       {failed && (
         <Prose>Request not confirmed. Check the refreshed records before continuing.</Prose>
       )}
-      {view === "signedOut" && (
-        <Button onClick={() => void refresh("login")}>Start staff example</Button>
-      )}
+      {view === "signedOut" && <SignIn failed={failed} start={() => void refresh("login")} />}
       {view === "pending" && <Prose>Checking workspace...</Prose>}
       {view === "offline" && (
         <>
@@ -224,5 +223,14 @@ function Records({
         Save inspection
       </Button>
     </Stack>
+  );
+}
+
+function SignIn({ failed, start }: { failed: boolean; start: () => void }) {
+  return (
+    <>
+      {failed && <EnvironmentMode state={{ mode: "unknown" }} />}
+      <Button onClick={start}>{failed ? "Sign in as new staff" : "Start staff example"}</Button>
+    </>
   );
 }

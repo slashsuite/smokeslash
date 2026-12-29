@@ -194,12 +194,15 @@ test("revoking a target removes it after confirmation", async ({ page }) => {
 
 test("revoked current workspace never falls back to live", async ({ page }) => {
   await start(page);
+  const previous = await verify(page, false, []);
   expect((await api(page, "revoke")).ok()).toBe(true);
   await note(page).fill("Rejected");
   await page.getByRole("button", { name: "Save inspection" }).click();
   await expect(statuses(page).last()).toHaveAttribute("data-mode", "unknown");
   await expect(note(page)).toHaveCount(0);
-  expect((await api(page, "current")).status()).toBe(409);
+  expect(await (await api(page, "current")).json()).toEqual({ signedOut: true });
+  await page.getByRole("button", { name: "Sign in as new staff" }).click();
+  expect(await verify(page, false, [])).not.toBe(previous);
 });
 
 test("lost acknowledgement locks actions until independent recovery", async ({ page }) => {

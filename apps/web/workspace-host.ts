@@ -78,7 +78,10 @@ function login({ MemoryStore, service }: Engine) {
     deny: () => {
       permitted = false;
     },
-    revoke: () => store.membership(target, actor, false),
+    revoke: () => {
+      store.membership(target, actor, false);
+      if (row.scope.kind === "uat") expires = 0;
+    },
   };
 }
 
