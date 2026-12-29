@@ -2,7 +2,6 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 4320;
 
-// Run against a local production build served by `vite preview`.
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "../../scripts/test-tmp-scope.ts",

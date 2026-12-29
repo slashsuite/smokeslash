@@ -144,6 +144,7 @@ test("both directions clear selection and isolate records and users", async ({ p
     await choose(page, "Live");
     await confirm(page).click();
     await verify(page, true, []);
+    expect(await verify(other, false, [])).toBe(independent);
     await expect(page.getByText(/Selected inspection|Captured locally/)).toHaveCount(0);
     await expect(note(page)).toHaveValue("");
     expect((await api(page, "save", old)).status()).toBe(409);
