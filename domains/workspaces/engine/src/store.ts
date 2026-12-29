@@ -106,13 +106,10 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
       this.#current = current;
       this.sessions = {
         current,
-        replace: (expected, next) => {
-          this.#key(expected);
+        replace: (c, next) => {
+          this.#key(c);
           requireValid(this.generation(next) === next.generation, "generation changed");
-          requireValid(
-            next.expires > now() && Object.is(fence(expected, next), true),
-            "stale session",
-          );
+          requireValid(next.expires > now() && Object.is(fence(c, next), true), "stale session");
         },
       };
     }
@@ -231,6 +228,9 @@ export function assertIssued(context: Context): number {
 
 type Attributes = Record<string, string>;
 type Choice = Exclude<Scope, { kind: "smoke" }>;
+export type IssuerConfig = Pick<Config, "application" | "identity" | "now"> & {
+  store: Pick<WorkspaceStore, "generation"> & { readonly sessions?: Pick<SessionFence, "current"> };
+};
 export type Config = {
   application: string;
   name: string;

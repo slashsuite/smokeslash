@@ -20,7 +20,35 @@ The suite fails without a superuser URL. It creates and drops a random database 
 
 ## Host integration
 
-Apply [lifecycle.sql](lifecycle.sql) once through the host migration system. The adapter never migrates at startup. Create separate Drizzle pools for the same database and trusted search path. Pass `postgresStore({ db, admin, records })` to the engine service with a separate replay store. Supply `now` in epoch milliseconds for a controlled clock shared with the service. The default uses PostgreSQL clock_timestamp().
+Apply [lifecycle.sql](lifecycle.sql) once through the host migration system. The adapter never migrates at startup. Use the grants and forced RLS below before accepting requests.
+
+### Application transactions
+
+Use the application login alone in the server process. With a host Drizzle table named `notes` and a verified server request:
+
+```ts
+import { contextIssuer } from "@slashsuite/smokeslash/workspaces";
+import { postgresRuntime } from "@slashsuite/smokeslash/workspaces/postgres";
+
+const store = postgresRuntime({ db, sessionFence });
+const issuer = contextIssuer({ application: "books", identity, store });
+const context = await issuer.enter(request);
+if (!context.roles.includes("editor")) throw new Error("forbidden");
+const rows = await store.withScope(context, async (tx) => {
+  await tx.insert(notes).values({ body: "draft" });
+  return tx.select().from(notes);
+});
+```
+
+Authenticate each request on the server. Resolve the application, tenant, scope, actor, session ID and request ID there. Supply `identity.authorize(request)` to verify the binding and return current roles or null. Issue a fresh context per request. Keep that frozen object private and use the same engine module and database. Copies fail. The shared issuance check accepts contexts from other trusted issuers in the same module. It cannot identify the intended pool or reauthorize roles.
+
+For switchable sessions pass `sessionFence(tx, expected)` to every runtime. During issuance and after speculative work, lock the authoritative host session through commit. Check the exact credential, principal, scope, current permissions and expiry after lock waits. Serialize policy changes with that check. Only literal true succeeds. A bound context requires a fence. Omit it only for a fixed host that enforces its own binding. See [session duties](../../../docs/decisions/0009-sessions.md).
+
+Use only the supplied transaction. Await all queries. Never pass untrusted callbacks or SQL, change settings, control the transaction, retain it or perform external effects. Return data only after `withScope` resolves. Errors, stale sessions and elapsed deadlines roll back writes. The runtime leaves even a due workspace unchanged. Schedule expiry and cleanup in the privileged process.
+
+### Lifecycle and record store
+
+Create separate Drizzle pools for the same database and trusted search path. Pass `postgresStore({ db, admin, records })` to the engine service with a separate replay store. Supply `now` in epoch milliseconds for a controlled clock shared with the service. The default uses PostgreSQL clock_timestamp().
 
 Implement these callbacks using only the supplied transaction. Await all queries and keep callbacks short. Do not change settings, commit, cache query results across scopes or use a second connection.
 
@@ -83,4 +111,4 @@ Audit old global uniqueness and foreign keys separately. Constraint checks can d
 
 ## Reports
 
-Use `CREATE VIEW note_counts WITH (security_invoker=true) AS SELECT count(*) FROM notes` and grant readers scoped access to underlying tables. Run aggregates inside the select callback on the supplied transaction and serialize the result as strings. The adapter keeps its transaction helper internal. Protect materialized results separately. Replication, exports, warehouses and BI caches can outlive or bypass source policies. Carry all five columns through joins, grouping, storage and cache keys, enforce equivalent access at each destination, and publish business metrics only from verified live data. Test each reader with mixed synthetic data.
+Use `CREATE VIEW note_counts WITH (security_invoker=true) AS SELECT count(*) FROM notes` and grant readers scoped access to underlying tables. Run typed aggregates inside `withScope` on the supplied transaction. Protect materialized results separately. Replication, exports, warehouses and BI caches can outlive or bypass source policies. Carry all five columns through joins, grouping, storage and cache keys, enforce equivalent access at each destination, and publish business metrics only from verified live data. Test each reader with mixed synthetic data.

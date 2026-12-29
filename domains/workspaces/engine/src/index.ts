@@ -1,4 +1,4 @@
-import { sessionMethods, type Config } from "./store.js";
+import { sessionMethods, type Config, type IssuerConfig } from "./store.js";
 import {
   type Context,
   type RequestContext,
@@ -80,12 +80,16 @@ function isClaims(v: unknown): v is Claims {
     hasKind(c.scope)
   );
 }
-function authorizer({ application, identity }: Config) {
-  return async function authorize(r: RequestContext) {
+function authorizer({ application, identity }: IssuerConfig) {
+  return async function authorize(r: RequestContext, limit?: readonly string[]) {
     requireValid(r.application === application, "wrong application");
     const roles = await identity.authorize(r);
     requireValid(Array.isArray(roles), "ended session");
-    return Object.freeze([...new Set(roles.map(id))].toSorted());
+    const current = Object.freeze([...new Set(roles.map(id))].toSorted());
+    if (!limit) return current;
+    const requested = Object.freeze(limit.map(id));
+    for (const role of requested) requireValid(current.includes(role), "roles changed");
+    return requested;
   };
 }
 function freshness(now: () => number) {
@@ -99,9 +103,8 @@ function freshness(now: () => number) {
     );
   };
 }
-export function service(config: Config) {
+function issuance(config: IssuerConfig) {
   const { application, store, now = Date.now } = config;
-  id(config.name);
   id(application);
   const trusted = new WeakSet<Context>();
   const authorize = authorizer(config);
@@ -112,12 +115,7 @@ export function service(config: Config) {
       requireValid(store.sessions, "session fence required");
     const r = requestOf(input);
     const issued = now();
-    const current = await authorize(r);
-    const roles = limit ? Object.freeze(limit.map(id)) : current;
-    requireValid(
-      roles.every((role) => current.includes(role)),
-      "roles changed",
-    );
+    const roles = await authorize(r, limit);
     const generation = await currentGeneration(r);
     const c = Object.freeze({
       ...r,
@@ -137,15 +135,21 @@ export function service(config: Config) {
   async function check(c: Context) {
     requireValid(trusted.has(c) && (issuedContexts.get(c) ?? 0) > now(), "unverified context");
     fresh(c);
-    const roles = await authorize(requestOf(c));
-    requireValid(
-      c.roles.every((role) => roles.includes(role)),
-      "roles changed",
-    );
+    await authorize(requestOf(c), c.roles);
     requireValid((await currentGeneration(c)) === c.generation, "generation changed");
     fresh(c);
     requireValid((issuedContexts.get(c) ?? 0) > now(), "expired attempt");
   }
+  return { enter, check, fresh };
+}
+export function contextIssuer(config: IssuerConfig) {
+  const { enter } = issuance(config);
+  return { enter: (input: RequestContext): Promise<Context> => enter(input) };
+}
+export function service(config: Config) {
+  const { store, now = Date.now } = config;
+  id(config.name);
+  const { enter, check, fresh } = issuance(config);
   return {
     enabled: evaluator(config, check),
     ...sessionMethods(config, check, now),

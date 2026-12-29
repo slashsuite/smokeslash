@@ -1,11 +1,11 @@
-import { testSessions } from "./sessions.ts";
+import { testSessions, testRuntime, live, uat, smoke } from "./sessions.ts";
 import { SQL } from "bun";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { MemoryStore, service, type Context } from "@slashsuite/smokeslash-workspaces";
 import { storeContract } from "@slashsuite/smokeslash-workspaces/store-contract";
-import { postgresStore, scopePolicy } from "../src/index.ts";
+import { postgresRuntime, postgresStore, scopePolicy } from "../src/index.ts";
 
 const url = process.env.SMOKESLASH_TEST_DATABASE_URL;
 if (!url) throw new Error("SMOKESLASH_TEST_DATABASE_URL is required");
@@ -83,16 +83,6 @@ const records: Records = {
 };
 storeContract(async (now) => postgresStore({ db: pool, admin, records, now }));
 
-const request = {
-  application: "books",
-  tenant: "east",
-  actor: "amy",
-  requestId: "req",
-  sessionId: "session",
-};
-const uat = { ...request, scope: { kind: "uat", workspaceId: "a" } } as const;
-const smoke = { ...request, scope: { kind: "smoke", workspaceId: "a", runId: "b" } } as const;
-const live = { ...request, scope: { kind: "live" } } as const;
 function makeService(store: ReturnType<typeof postgresStore>, now: () => number) {
   return service({
     application: "books",
@@ -192,7 +182,8 @@ test("unfiltered mutations and reassignment obey the boundary", async () => {
     expected.toSorted((a, b) => a.join().localeCompare(b.join())),
   );
 });
-test("application cannot grant access or reopen", async () => {
+test("application cannot assume the admin role, grant access or reopen", async () => {
+  await expect(pool.$client.unsafe("set role " + manager)).rejects.toThrow(/permission denied/);
   await fixture();
   await expect(pool.$client`update smokeslash_workspace set state='open'`).rejects.toThrow(
     /permission denied/,
@@ -276,14 +267,15 @@ async function blocked(role: string) {
     .toBe(1);
 }
 test("a waiting writer sees revocation even with a repeatable read default", async () => {
-  const { store, c } = await fixture(single);
+  const { c } = await fixture(single);
+  const runtime = postgresRuntime({ db: single });
   await single.$client`set default_transaction_isolation='repeatable read'`;
   try {
     let writing: Promise<void> | undefined;
     await admin.transaction(async (tx) => {
       await tx.execute(sql`select boundary from smokeslash_workspace for update`);
       await tx.execute(sql`delete from smokeslash_member`);
-      writing = Promise.resolve(store.write(c, "late", c.expires));
+      writing = runtime.withScope(c, (writer) => records.insert(writer, c, "late"));
       await blocked(app);
     });
     await expect(writing).rejects.toThrow("membership");
@@ -300,3 +292,4 @@ test("rejects tenant ids that cannot round-trip through PostgreSQL text", async 
 });
 
 testSessions(owner, app, { db: pool, admin, records });
+testRuntime(owner, { db: pool, admin, records }, single, app);
