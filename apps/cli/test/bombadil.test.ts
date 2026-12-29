@@ -19,9 +19,12 @@ test.runIf(executable).each(["ruby", "corrupt"])(
       port: 0,
       async fetch(request) {
         if (request.method === "GET")
-          return new Response("<output>amber</output>", {
-            headers: { "Content-Type": "text/html" },
-          });
+          return new Response(
+            mineral === "corrupt" ? "<output>corrupt</output>" : "<output>amber</output>",
+            {
+              headers: { "Content-Type": "text/html" },
+            },
+          );
         if (request.headers.get("origin") !== server.url.origin || !write)
           return new Response(null, { status: 403 });
         await write(new URL(request.url).pathname === "/observe");
@@ -36,18 +39,17 @@ test.runIf(executable).each(["ruby", "corrupt"])(
       const evidence = host.evidence.bind(host);
       host.explore = async (run, guard) => {
         write = async (observe) => {
-          await guard();
+          await guard(run);
           if (observe) {
             observations++;
             return;
           }
-          recordRuby(run);
+          await recordRuby(run, guard);
         };
         return adapter(run, guard);
       };
       host.evidence = async (run) => ({
         ...(await evidence(run)),
-
         properties: observations,
       });
       const result = await verifyDeployment(

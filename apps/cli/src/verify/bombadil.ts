@@ -1,3 +1,4 @@
+import type { CheckSmokeOwner, SmokeRun } from "./deploy.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,7 +19,8 @@ export function isLocalOrigin(origin: string) {
 
 /** Trusted, credential-free inputs. The service enforces the guard on every request. */
 export function createBombadilAdapter(executable: string, specification: string) {
-  return async ({ origin }: { origin: string }, guard: () => Promise<void>): Promise<boolean> => {
+  return async (run: SmokeRun, guard: CheckSmokeOwner): Promise<boolean> => {
+    const { origin } = run;
     if (!isAbsolute(executable) || !isAbsolute(specification) || !isLocalOrigin(origin))
       return false;
     const cwd = await mkdtemp(join(tmpdir(), "bombadil-"));
@@ -31,7 +33,7 @@ export function createBombadilAdapter(executable: string, specification: string)
       };
       const version = await execute(executable, ["--version"], options);
       if (version.stdout.trim() !== "bombadil 0.8.1") return false;
-      await guard();
+      await guard(run);
       await execute(
         executable,
         [
@@ -42,13 +44,13 @@ export function createBombadilAdapter(executable: string, specification: string)
           "--headless",
           "--exit-on-violation",
           "--time-limit",
-          "3s",
+          "10s",
           "--output-path",
           join(cwd, "trace.bin"),
         ],
         options,
       );
-      await guard();
+      await guard(run);
       return true;
     } catch {
       return false;

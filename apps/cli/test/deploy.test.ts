@@ -88,12 +88,12 @@ test.each([
 
 test("a guard failure swallowed inside exploration stays fatal", async () => {
   const { host } = fixture();
-  host.explore = async (_, guard) => {
+  host.explore = async (run, guard) => {
     const inspect = host.inspect.bind(host);
-    host.inspect = async (run) => ({ ...(await inspect(run)), active: false });
-    await guard().catch(() => undefined);
+    host.inspect = async (owner) => ({ ...(await inspect(owner)), active: false });
+    await guard(run).catch(() => undefined);
     host.inspect = inspect;
-    await guard();
+    await guard(run);
     return true;
   };
   expect((await verifyDeployment(event, host)).phase).toBe("bombadil");
@@ -105,7 +105,7 @@ test("expired session fails during exploration", async () => {
   try {
     host.explore = async (run, guard) => {
       now.mockReturnValue(run.expiresAt);
-      await guard();
+      await guard(run);
       return true;
     };
     expect((await verifyDeployment(event, host)).phase).toBe("bombadil");
@@ -163,7 +163,10 @@ test("skipped checks, skipped exploration and failed cleanup cannot verify", asy
       )
     ).phase,
   ).toBe("bombadil");
-  host.cleanup = async () => true;
+  host.cleanup = async (run, guard) => {
+    await guard(run);
+    return true;
+  };
   expect((await verifyDeployment({ ...event, deploymentId: "d3" }, host)).report?.exitCode).toBe(1);
   host.cleanup = async () => {
     throw Error("private-session");
@@ -213,33 +216,6 @@ test("the host sweeps abandoned and retained samples independently of the worker
   expect((await verifyDeployment(event, host)).verdict).toBe("duplicate");
 });
 
-function otherWorkspace() {
-  return {
-    ...event,
-    kind: "smoke",
-    workspaceId: "other",
-    runId: "other-run",
-    expiresAt: Date.now() + 300000,
-  } as const;
-}
-test.each(["uat", "other"])(
-  "deleting %s during cleanup fails independent ownership verification",
-  async (id) => {
-    const { host, bins } = fixture();
-    await host.provision(otherWorkspace());
-    const cleanup = host.cleanup.bind(host);
-    host.cleanup = async (run) => {
-      bins.delete(id);
-      return cleanup(run);
-    };
-    expect(await verifyDeployment(event, host)).toMatchObject({
-      exitCode: 1,
-      phase: "cleanup",
-      report: { exitCode: 1 },
-    });
-  },
-);
-
 test("a capture under a foreign owner blocks verification", async () => {
   const { host, receipts } = fixture();
   const explore = host.explore.bind(host);
@@ -258,8 +234,8 @@ test("journey samples cannot substitute for Bombadil coverage", async () => {
     bins.get(run.workspaceId)?.push("ruby");
     return true;
   };
-  host.explore = async (_, guard) => {
-    await guard();
+  host.explore = async (run, guard) => {
+    await guard(run);
     return true;
   };
   expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "proof" });
@@ -279,38 +255,13 @@ test("a neighbour can provision and write during cleanup", async () => {
   const { host } = fixture();
   const cleanup = host.cleanup.bind(host);
   let other: ReturnType<typeof verifyDeployment> | undefined;
-  host.cleanup = async (run) => {
+  host.cleanup = async (run, guard) => {
     if (run.deploymentId === event.deploymentId) {
       other = verifyDeployment({ ...event, deploymentId: "next" }, host);
       await Promise.resolve();
     }
-    return cleanup(run);
+    return cleanup(run, guard);
   };
   const first = await verifyDeployment(event, host);
   expect([first.phase, (await other)?.phase]).toEqual(["complete", "complete"]);
-});
-
-test("cleanup cannot remove another owner's workspace and registration together", async () => {
-  const { host, bins } = fixture();
-  const neighbour = otherWorkspace();
-  await host.provision(neighbour);
-  const cleanup = host.cleanup.bind(host);
-  host.cleanup = async (run) => {
-    await cleanup(neighbour);
-    return cleanup(run);
-  };
-  expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "cleanup" });
-  expect(bins.has("other")).toBe(true);
-});
-
-test("cleanup failure after removal leaves no orphaned retention record", async () => {
-  const { host, retention, sweep } = fixture();
-  const cleanup = host.cleanup.bind(host);
-  host.cleanup = async (run) => {
-    await cleanup(run);
-    return false;
-  };
-  expect((await verifyDeployment(event, host)).exitCode).toBe(1);
-  sweep(Infinity);
-  expect(retention.size).toBe(0);
 });

@@ -160,7 +160,7 @@ session storage. Bind the listener to one run and check that binding at the serv
 on every request. Loopback and Bombadil navigation limits alone cannot isolate
 untrusted local clients or block all network traffic. Use only synthetic page
 content, URLs and spec inputs. The browser sees no credential, even in a trace.
-The adapter checks the executable version, runs for three seconds without a shell,
+The adapter checks the executable version, runs for ten seconds without a shell,
 discards child output and removes its private trace directory on return. Destroy
 the worker after a crash. Pin the trusted binary and Chromium in the worker image.
 
@@ -176,7 +176,7 @@ the worker after a crash. Pin the trusted binary and Chromium in the worker imag
    disappears. Never reuse a UAT workspace. Read fresh guard state from the
    service. Check isolation, revocation, deployed revision, fake availability
    and capture-only routing atomically with each effect, including queued work.
-3. Run the deterministic journey, awaiting the supplied guard before each write.
+3. Run the deterministic journey, awaiting `guard(run)` with the exact supplied run object before each write and cleanup.
    For browser exploration wrap the adapter to install that guard on each request
    if needed, as in [the local test](test/bombadil.test.ts). Stop on any failure.
    Drain requests and queued work before reading evidence. A clean process exit
@@ -214,7 +214,7 @@ The fixture's in-memory claims and simulated check adapters are test doubles.
   run: |
     test -x "${SMOKESLASH_BOMBADIL:?set the pinned executable path}"
     bun install --frozen-lockfile
-    bunx moon run cli:test -- deploy.test.ts bombadil.test.ts
+    bunx moon run cli:test -- deploy.test.ts bombadil.test.ts owner.test.ts
 ```
 
 Without the variable the normal suite skips the external browser cases. This

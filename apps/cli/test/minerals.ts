@@ -1,4 +1,9 @@
-import { CHECK_IDS, type DeploymentHost, type SmokeRun } from "../src/verify/index.ts";
+import {
+  CHECK_IDS,
+  type CheckSmokeOwner,
+  type DeploymentHost,
+  type SmokeRun,
+} from "../src/verify/index.ts";
 export const event = {
   status: "success",
   deploymentId: "d1",
@@ -14,7 +19,7 @@ export function fixture() {
   const retention = new Map<string, number>();
   const actions = new Map<string, number>();
   const journeys = new Set<string>();
-  const approved = new WeakSet<SmokeRun>();
+
   const removed = new WeakSet<SmokeRun>();
   const properties = new Set<string>();
 
@@ -37,7 +42,8 @@ export function fixture() {
     });
   }
 
-  function recordRuby(run: SmokeRun) {
+  async function recordRuby(run: SmokeRun, guard: CheckSmokeOwner) {
+    await guard(run);
     bins.get(run.workspaceId)?.push("ruby");
     actions.set(run.runId, (actions.get(run.runId) ?? 0) + 1);
   }
@@ -64,18 +70,18 @@ export function fixture() {
       };
     },
     async journey(run, guard) {
-      await guard();
+      await guard(run);
       journeys.add(run.runId);
       bins.get(run.workspaceId)?.push("amber");
       receipts.get(run.runId)?.push(run.runId + ":amber");
       return true;
     },
     async explore(run, guard) {
-      await guard();
+      await guard(run);
       const samples = bins.get(run.workspaceId);
       if (!samples) return false;
-      recordRuby(run);
-      await guard();
+      await recordRuby(run, guard);
+      await guard(run);
       if (samples.at(-1) === "ruby") properties.add(run.runId);
       return true;
     },
@@ -96,7 +102,7 @@ export function fixture() {
     },
     checks(run) {
       const neighbours = runs.filter((owner) => owner !== run);
-      approved.add(run);
+
       return CHECK_IDS.map((id) => ({
         check: { id, required: true },
         run: () => ({
@@ -112,12 +118,11 @@ export function fixture() {
         }),
       }));
     },
-    async cleanup(run) {
-      if (!approved.delete(run)) throw new Error("Unapproved owner");
+    async cleanup(run, guard) {
+      await guard(run);
       return remove(run);
     },
     async retain(run, deadline) {
-      approved.delete(run);
       if (runs.includes(run)) retention.set(run.runId, deadline);
     },
   };
@@ -125,7 +130,7 @@ export function fixture() {
     const index = runs.indexOf(run);
     if (index < 0) return false;
     runs.splice(index, 1);
-    approved.delete(run);
+
     removed.add(run);
     actions.delete(run.runId);
     properties.delete(run.runId);

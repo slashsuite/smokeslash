@@ -34,16 +34,18 @@ export interface SmokeProof extends SmokeRun {
   readonly unexpectedDeliveries: number;
 }
 
+export type CheckSmokeOwner = (owner: SmokeRun) => Promise<void>;
+
 export interface DeploymentHost {
   readonly target: { origin: string; revision: string; mode: "offline" };
   claim(deploymentId: string): Promise<"claimed" | "duplicate">;
   provision(run: SmokeRun): Promise<void>;
   inspect(run: SmokeRun): Promise<SmokeGuard>;
-  journey(run: SmokeRun, guard: () => Promise<void>): Promise<boolean>;
-  explore(run: SmokeRun, guard: () => Promise<void>): Promise<boolean>;
+  journey(run: SmokeRun, guard: CheckSmokeOwner): Promise<boolean>;
+  explore(run: SmokeRun, guard: CheckSmokeOwner): Promise<boolean>;
   evidence(run: SmokeRun): Promise<SmokeProof>;
   checks(run: SmokeRun): readonly VerifyCheckAdapter[];
-  cleanup(run: SmokeRun): Promise<boolean>;
+  cleanup(run: SmokeRun, guard: CheckSmokeOwner): Promise<boolean>;
   retain(run: SmokeRun, deleteBy: number): Promise<void>;
 }
 
@@ -118,8 +120,9 @@ function checkTarget(event: Deployment, target: DeploymentHost["target"]) {
 function createGuard(host: DeploymentHost, scope: SmokeRun) {
   let broken = false;
   let calls = 0;
-  async function guard() {
+  async function guard(owner: SmokeRun) {
     try {
+      requireTrue(owner === scope);
       const state = await host.inspect(scope);
       requireTrue(!broken && bound(scope, state));
       for (const flag of [state.isolated, state.active, state.captureOnly, state.fakesReady])
@@ -130,14 +133,14 @@ function createGuard(host: DeploymentHost, scope: SmokeRun) {
       throw new Error("Smoke guard failed");
     }
   }
-  async function perform(scenario: DeploymentHost["journey"]) {
-    await guard();
+  async function perform(scenario: DeploymentHost["journey"], cleanup = false) {
+    await guard(scope);
     const before = calls;
     requireTrue(await scenario(scope, guard));
-    requireTrue(calls > before);
-    await guard();
+    requireTrue(!broken && calls > before);
+    if (!cleanup) await guard(scope);
   }
-  return { guard, perform };
+  return perform;
 }
 
 function coverage(scope: SmokeRun, proof: SmokeProof) {
@@ -187,7 +190,7 @@ type Progress = {
 
 async function exercise(host: DeploymentHost, scope: SmokeRun, progress: Progress) {
   await host.provision(scope);
-  const { guard, perform } = createGuard(host, scope);
+  const perform = createGuard(host, scope);
   progress.phase = "journey";
   await perform(host.journey.bind(host));
   progress.phase = "bombadil";
@@ -201,8 +204,7 @@ async function exercise(host: DeploymentHost, scope: SmokeRun, progress: Progres
     throw new Error();
   }
   progress.phase = "cleanup";
-  await guard();
-  requireTrue(await host.cleanup(scope));
+  await perform(host.cleanup.bind(host), true);
   progress.report = (await checks.finish()).report;
   requireTrue(complete(progress.report, CHECK_IDS) && Date.now() < scope.expiresAt);
   progress.phase = "complete";
