@@ -59,22 +59,14 @@ export function id(value: string) {
   requireValid(typeof value === "string" && value.trim(), "invalid id");
   return value;
 }
-export function scopeOf(scope: Scope): Scope {
+function scopeOf(scope: Scope): Scope {
   requireValid(scope, "missing scope");
   let clean: Scope;
-  switch (scope.kind) {
-    case "live":
-      clean = { kind: "live" };
-      break;
-    case "uat":
-      clean = { kind: "uat", workspaceId: id(scope.workspaceId) };
-      break;
-    case "smoke":
-      clean = { kind: "smoke", workspaceId: id(scope.workspaceId), runId: id(scope.runId) };
-      break;
-    default:
-      throw new Error("invalid scope");
-  }
+  if (scope.kind === "live") clean = { kind: "live" };
+  else if (scope.kind === "uat") clean = { kind: "uat", workspaceId: id(scope.workspaceId) };
+  else if (scope.kind === "smoke")
+    clean = { kind: "smoke", workspaceId: id(scope.workspaceId), runId: id(scope.runId) };
+  else throw new Error("invalid scope");
   requireValid(clean && Object.keys(clean).length === Object.keys(scope).length, "invalid scope");
   return Object.freeze(clean);
 }
@@ -232,4 +224,77 @@ export function assertIssued(context: Context): number {
   const deadline = issuedContexts.get(context);
   requireValid(deadline !== undefined, "unverified context");
   return deadline;
+}
+
+type Attributes = Record<string, string>;
+type Choice = Exclude<Scope, { kind: "smoke" }>;
+export type Config = {
+  application: string;
+  name: string;
+  identity: IdentityAuthority;
+  store: WorkspaceStore;
+  keys: KeyPort;
+  replay: ReplayStore;
+  now?: () => number;
+  switching?: {
+    lifetimeMs: number;
+    permitted(context: Context): Result<readonly Choice[]>;
+  };
+  features?: {
+    keys: readonly string[];
+    client: {
+      getBooleanValue(key: string, fallback: boolean, context: Attributes): Promise<boolean>;
+    };
+  };
+};
+
+export function sessionMethods(
+  { store, switching }: Config,
+  check: (c: Context) => Promise<void>,
+  now: () => number,
+) {
+  if (switching)
+    requireValid(
+      typeof store.sessions?.current === "function" && typeof store.sessions.replace === "function",
+      "session fence required",
+    );
+  async function choices(c: Context) {
+    if (!switching || c.scope.kind === "smoke") return [];
+    const candidates = await switching.permitted(c);
+    const allowed = await Promise.allSettled(
+      candidates.map(async (candidate) => {
+        const scope = scopeOf(candidate);
+        requireValid(scope.kind !== "smoke", "interactive scope required");
+        await store.generation(requestOf({ ...c, scope }));
+        return scope;
+      }),
+    );
+    return allowed.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  }
+  return {
+    async current(c: Context) {
+      await check(c);
+      const permitted = await choices(c);
+      await check(c);
+      return { scope: c.scope, choices: permitted };
+    },
+    async switchTo(c: Context, destination: Choice) {
+      const scope = scopeOf(destination);
+      await check(c);
+      requireValid(switching && store.sessions, "fixed session");
+      const permitted = await choices(c);
+      requireValid(
+        permitted.some((s) => JSON.stringify(s) === JSON.stringify(scope)),
+        "destination denied",
+      );
+      const next = requestOf({ ...c, scope, sessionId: crypto.randomUUID() });
+      const generation = await store.generation(next);
+      await check(c);
+      const expires = now() + switching.lifetimeMs;
+      requireValid(Number.isSafeInteger(expires) && expires > now(), "invalid expiry");
+      const replacement = Object.freeze({ ...next, generation, expires });
+      await store.sessions.replace(c, replacement);
+      return replacement;
+    },
+  };
 }

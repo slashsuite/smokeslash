@@ -1,12 +1,8 @@
-import { sessionMethods, type SessionOptions } from "./sessions.js";
+import { sessionMethods, type Config } from "./store.js";
 import {
   type Context,
   type RequestContext,
   type Hooks,
-  type IdentityAuthority,
-  type KeyPort,
-  type ReplayStore,
-  type WorkspaceStore,
   requestOf,
   verified,
   issuedContexts,
@@ -69,39 +65,21 @@ const clockSkew = 1000;
 function record(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
+const isString = (v: unknown) => typeof v === "string";
+const hasKind = (scope: unknown) => record(scope) && isString(scope.kind);
 function isClaims(v: unknown): v is Claims {
   if (!record(v) || !record(v.context)) return false;
   const c = v.context;
   return (
-    [
-      v.keyId,
-      v.issuer,
-      v.audience,
-      v.operation,
-      v.digest,
-      v.messageId,
-      c.application,
-      c.actor,
-      c.sessionId,
-      c.requestId,
-    ].every((x) => typeof x === "string") &&
+    [v.keyId, v.issuer, v.audience, v.operation, v.digest, v.messageId].every(isString) &&
+    [c.application, c.actor, c.sessionId, c.requestId].every(isString) &&
     [v.issued, v.expires, c.generation, c.issued, c.expires].every(Number.isSafeInteger) &&
     (c.tenant === undefined || typeof c.tenant === "string") &&
     Array.isArray(c.roles) &&
-    c.roles.every((x) => typeof x === "string") &&
-    record(c.scope) &&
-    typeof c.scope.kind === "string"
+    c.roles.every(isString) &&
+    hasKind(c.scope)
   );
 }
-type Config = SessionOptions & {
-  application: string;
-  name: string;
-  identity: IdentityAuthority;
-  store: WorkspaceStore;
-  keys: KeyPort;
-  replay: ReplayStore;
-  now?: () => number;
-};
 function authorizer({ application, identity }: Config) {
   return async function authorize(r: RequestContext) {
     requireValid(r.application === application, "wrong application");
@@ -167,6 +145,7 @@ export function service(config: Config) {
     requireValid((issuedContexts.get(c) ?? 0) > now(), "expired attempt");
   }
   return {
+    enabled: evaluator(config, check),
     ...sessionMethods(config, check, now),
     enter: (input: RequestContext) => enter(input),
     check,
@@ -294,5 +273,24 @@ function receiver(
     } finally {
       issuedContexts.delete(c);
     }
+  };
+}
+
+function evaluator({ features }: Config, check: (c: Context) => Promise<void>) {
+  const keys = new Set(features?.keys);
+  return async function enabled(c: Context, key: string) {
+    await check(c);
+    if (!features || !keys.has(key)) return false;
+    const { application, tenant, actor, scope } = c;
+    const attributes: Record<string, string> = { targetingKey: actor, application, ...scope };
+    if (tenant) attributes.tenant = tenant;
+    let result: unknown;
+    try {
+      result = await features.client.getBooleanValue(key, false, attributes);
+    } catch {
+      return false;
+    }
+    await check(c);
+    return result === true;
   };
 }
