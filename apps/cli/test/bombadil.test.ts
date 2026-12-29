@@ -39,7 +39,7 @@ test.runIf(executable).each(["ruby", "corrupt"])(
       const evidence = host.evidence.bind(host);
       host.explore = async (run, guard) => {
         write = async (observe) => {
-          await guard(run);
+          await guard(run, "bombadil");
           if (observe) {
             observations++;
             return;

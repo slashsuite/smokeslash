@@ -34,7 +34,8 @@ export interface SmokeProof extends SmokeRun {
   readonly unexpectedDeliveries: number;
 }
 
-export type CheckSmokeOwner = (owner: SmokeRun) => Promise<void>;
+type Effect = "journey" | "bombadil" | "cleanup";
+export type CheckSmokeOwner = (owner: SmokeRun, effect: Effect) => Promise<void>;
 
 export interface DeploymentHost {
   readonly target: { origin: string; revision: string; mode: "offline" };
@@ -119,26 +120,38 @@ function checkTarget(event: Deployment, target: DeploymentHost["target"]) {
 
 function createGuard(host: DeploymentHost, scope: SmokeRun) {
   let broken = false;
-  let calls = 0;
-  async function guard(owner: SmokeRun) {
+  let active: Effect | undefined;
+  async function guard(owner: SmokeRun, effect: Effect) {
     try {
-      requireTrue(owner === scope);
+      requireTrue(owner === scope && active === effect);
       const state = await host.inspect(scope);
-      requireTrue(!broken && bound(scope, state));
+      requireTrue(!broken && active === effect && bound(scope, state));
       for (const flag of [state.isolated, state.active, state.captureOnly, state.fakesReady])
         requireTrue(flag);
-      calls++;
     } catch {
       broken = true;
       throw new Error("Smoke guard failed");
     }
   }
-  async function perform(scenario: DeploymentHost["journey"], cleanup = false) {
-    await guard(scope);
-    const before = calls;
-    requireTrue(await scenario(scope, guard));
-    requireTrue(!broken && calls > before);
-    if (!cleanup) await guard(scope);
+  async function perform(scenario: DeploymentHost["journey"], effect: Effect) {
+    active = effect;
+    let checked = false;
+    try {
+      await guard(scope, effect);
+      const check: CheckSmokeOwner = async (owner, requested) => {
+        if (requested !== effect) {
+          broken = true;
+          throw new Error("Wrong smoke phase");
+        }
+        await guard(owner, requested);
+        checked = true;
+      };
+      requireTrue(await scenario(scope, check));
+      requireTrue(!broken && checked);
+      if (effect !== "cleanup") await guard(scope, effect);
+    } finally {
+      active = undefined;
+    }
   }
   return perform;
 }
@@ -192,9 +205,9 @@ async function exercise(host: DeploymentHost, scope: SmokeRun, progress: Progres
   await host.provision(scope);
   const perform = createGuard(host, scope);
   progress.phase = "journey";
-  await perform(host.journey.bind(host));
+  await perform(host.journey.bind(host), "journey");
   progress.phase = "bombadil";
-  await perform(host.explore.bind(host));
+  await perform(host.explore.bind(host), "bombadil");
   progress.phase = "proof";
   progress.coverage = coverage(scope, await host.evidence(scope));
   progress.phase = "checks";
@@ -204,7 +217,7 @@ async function exercise(host: DeploymentHost, scope: SmokeRun, progress: Progres
     throw new Error();
   }
   progress.phase = "cleanup";
-  await perform(host.cleanup.bind(host), true);
+  await perform(host.cleanup.bind(host), "cleanup");
   progress.report = (await checks.finish()).report;
   requireTrue(complete(progress.report, CHECK_IDS) && Date.now() < scope.expiresAt);
   progress.phase = "complete";

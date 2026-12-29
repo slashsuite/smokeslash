@@ -33,7 +33,7 @@ export function createBombadilAdapter(executable: string, specification: string)
       };
       const version = await execute(executable, ["--version"], options);
       if (version.stdout.trim() !== "bombadil 0.8.1") return false;
-      await guard(run);
+      await guard(run, "bombadil");
       await execute(
         executable,
         [
@@ -50,7 +50,7 @@ export function createBombadilAdapter(executable: string, specification: string)
         ],
         options,
       );
-      await guard(run);
+      await guard(run, "bombadil");
       return true;
     } catch {
       return false;

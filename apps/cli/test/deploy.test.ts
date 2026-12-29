@@ -91,9 +91,9 @@ test("a guard failure swallowed inside exploration stays fatal", async () => {
   host.explore = async (run, guard) => {
     const inspect = host.inspect.bind(host);
     host.inspect = async (owner) => ({ ...(await inspect(owner)), active: false });
-    await guard(run).catch(() => undefined);
+    await guard(run, "bombadil").catch(() => undefined);
     host.inspect = inspect;
-    await guard(run);
+    await guard(run, "bombadil");
     return true;
   };
   expect((await verifyDeployment(event, host)).phase).toBe("bombadil");
@@ -105,7 +105,7 @@ test("expired session fails during exploration", async () => {
   try {
     host.explore = async (run, guard) => {
       now.mockReturnValue(run.expiresAt);
-      await guard(run);
+      await guard(run, "bombadil");
       return true;
     };
     expect((await verifyDeployment(event, host)).phase).toBe("bombadil");
@@ -164,7 +164,7 @@ test("skipped checks, skipped exploration and failed cleanup cannot verify", asy
     ).phase,
   ).toBe("bombadil");
   host.cleanup = async (run, guard) => {
-    await guard(run);
+    await guard(run, "cleanup");
     return true;
   };
   expect((await verifyDeployment({ ...event, deploymentId: "d3" }, host)).report?.exitCode).toBe(1);
@@ -235,7 +235,7 @@ test("journey samples cannot substitute for Bombadil coverage", async () => {
     return true;
   };
   host.explore = async (run, guard) => {
-    await guard(run);
+    await guard(run, "bombadil");
     return true;
   };
   expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "proof" });

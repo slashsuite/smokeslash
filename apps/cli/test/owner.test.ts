@@ -88,3 +88,15 @@ test("cleanup failure after removal leaves no orphaned retention record", async 
   sweep(Infinity);
   expect(retention.size).toBe(0);
 });
+
+test("exploration performed during the journey cannot cover skipped Bombadil work", async () => {
+  const { host } = fixture();
+  const journey = host.journey.bind(host);
+  const explore = host.explore.bind(host);
+  host.journey = async (run, guard) => (await journey(run, guard)) && explore(run, guard);
+  host.explore = async (run, guard) => {
+    await guard(run, "bombadil");
+    return true;
+  };
+  expect((await verifyDeployment(event, host)).exitCode).toBe(1);
+});

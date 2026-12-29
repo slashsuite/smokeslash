@@ -43,7 +43,7 @@ export function fixture() {
   }
 
   async function recordRuby(run: SmokeRun, guard: CheckSmokeOwner) {
-    await guard(run);
+    await guard(run, "bombadil");
     bins.get(run.workspaceId)?.push("ruby");
     actions.set(run.runId, (actions.get(run.runId) ?? 0) + 1);
   }
@@ -70,18 +70,18 @@ export function fixture() {
       };
     },
     async journey(run, guard) {
-      await guard(run);
+      await guard(run, "journey");
       journeys.add(run.runId);
       bins.get(run.workspaceId)?.push("amber");
       receipts.get(run.runId)?.push(run.runId + ":amber");
       return true;
     },
     async explore(run, guard) {
-      await guard(run);
+      await guard(run, "bombadil");
       const samples = bins.get(run.workspaceId);
       if (!samples) return false;
       await recordRuby(run, guard);
-      await guard(run);
+      await guard(run, "bombadil");
       if (samples.at(-1) === "ruby") properties.add(run.runId);
       return true;
     },
@@ -119,7 +119,7 @@ export function fixture() {
       }));
     },
     async cleanup(run, guard) {
-      await guard(run);
+      await guard(run, "cleanup");
       return remove(run);
     },
     async retain(run, deadline) {

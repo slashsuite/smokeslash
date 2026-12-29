@@ -176,7 +176,7 @@ the worker after a crash. Pin the trusted binary and Chromium in the worker imag
    disappears. Never reuse a UAT workspace. Read fresh guard state from the
    service. Check isolation, revocation, deployed revision, fake availability
    and capture-only routing atomically with each effect, including queued work.
-3. Run the deterministic journey, awaiting `guard(run)` with the exact supplied run object before each write and cleanup.
+3. Run the deterministic journey, awaiting `guard(run, "journey")` before each write. Use the exact supplied run object with `guard(run, "bombadil")` during exploration and `guard(run, "cleanup")` before removal.
    For browser exploration wrap the adapter to install that guard on each request
    if needed, as in [the local test](test/bombadil.test.ts). Stop on any failure.
    Drain requests and queued work before reading evidence. A clean process exit
