@@ -108,6 +108,8 @@ export function service(config: Config) {
   const currentGeneration = (r: RequestContext) =>
     store.sessions ? store.sessions.current(r) : store.generation(r);
   async function enter(input: RequestContext, limit?: readonly string[]) {
+    if ("sessionBound" in input && input.sessionBound)
+      requireValid(store.sessions, "session fence required");
     const r = requestOf(input);
     const issued = now();
     const current = await authorize(r);
@@ -245,7 +247,6 @@ function receiver(
     const prior = claims.context;
     fresh(prior);
     const c = await enter(prior, prior.roles);
-    requireValid(!prior.sessionBound || c.sessionBound, "session fence required");
     requireValid(c.generation === prior.generation, "generation changed");
 
     if (local !== undefined) {

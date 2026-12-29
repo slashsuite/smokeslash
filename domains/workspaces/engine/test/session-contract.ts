@@ -102,6 +102,15 @@ export function sessionContract(factory: Factory) {
     const { api, fixed } = await setup(factory);
     const c = await api.enter(first);
     const next = await api.enter(await api.switchTo(c, uat));
+    const fixedApi = service({
+      application: "ledger",
+      name: "fixed",
+      store: fixed,
+      replay: new MemoryStore(),
+      identity: { authorize: () => [] },
+      keys: { key: async () => Promise.reject(new Error("unused")) },
+    });
+    await expect(fixedApi.enter(c)).rejects.toThrow("session fence required");
     await expect(async () => fixed.write(c, "late", c.expires)).rejects.toThrow(
       "session fence required",
     );
