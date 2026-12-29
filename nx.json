@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "analytics": false,
+  "neverConnectToCloud": true,
+  "pluginsConfig": {
+    "@nx/js": {
+      "analyzeSourceFiles": false
+    }
+  },
+  "release": {
+    "projects": ["@slashsuite/smokeslash"],
+    "releaseTag": {
+      "pattern": "v{version}",
+      "checkAllBranchesWhen": false
+    },
+    "version": {
+      "currentVersionResolver": "git-tag",
+      "specifierSource": "conventional-commits",
+      "adjustSemverBumpsForZeroMajorVersion": true,
+      "updateDependents": "never",
+      "versionActions": "./scripts/release-version-actions.ts",
+      "git": {
+        "commit": false,
+        "tag": false,
+        "push": false
+      }
+    },
+    "conventionalCommits": {
+      "useCommitScope": false,
+      "types": {
+        "perf": {
+          "semverBump": "patch"
+        }
+      }
+    },
+    "changelog": {
+      "workspaceChangelog": {
+        "createRelease": false,
+        "renderOptions": {
+          "authors": false,
+          "versionTitleDate": false
+        }
+      },
+      "git": {
+        "commit": false,
+        "tag": false,
+        "push": false
+      }
+    }
+  }
+}
