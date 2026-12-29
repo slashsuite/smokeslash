@@ -1,5 +1,5 @@
 import { Caption, Card, ConfirmDialog, Menu, Prose, Stack, Text } from "@slashsuite/ui-react";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useId, useContext, useEffect, useState, type ReactNode } from "react";
 
 type Test = { mode: "test"; serverNow: number } & (
   | { kind: "uat"; expiresAt?: number }
@@ -199,6 +199,7 @@ function Actions({
   options,
 }: MenuProps & { current: WorkspaceChoice; options: WorkspaceChoice[] }) {
   const { scope, state } = session;
+  const triggerId = useId();
   const [selected, select] = useState<WorkspaceChoice>();
   const [submitted, submit] = useState<Environment>();
   if (submitted === state) return null;
@@ -217,6 +218,7 @@ function Actions({
   return (
     <>
       <Menu
+        id={triggerId}
         trigger="button"
         label={`Workspace: ${choiceName(current)}`}
         items={[item(current), ...options.filter((c) => !sameScope(c, scope)).map(item)]}
@@ -233,8 +235,12 @@ function Actions({
             </>
           }
           confirm={target.kind === "live" ? "Switch to Live" : "Switch workspace"}
-          onClose={() => select(undefined)}
+          onClose={() => {
+            select(undefined);
+            document.getElementById(triggerId)?.focus();
+          }}
           onConfirm={async () => {
+            select(undefined);
             submit(state);
             try {
               await session.switchTo(

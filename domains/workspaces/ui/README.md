@@ -37,6 +37,9 @@ when a page has several. The host owns the optional menu and its permissions.
 
 ## Staff switching
 
+Consumers of the bundled package import these exports from
+`@slashsuite/smokeslash/workspaces/ui`.
+
 Use the standalone `WorkspaceMenu` with a host-authenticated `WorkspaceSession`.
 To compose it, pass the same immutable state object to both components.
 
@@ -69,3 +72,17 @@ scoped modules together, clear caches, selections and drafts and replace
 detail routes with a safe landing page. Recheck restored history entries.
 A tab notification is only an invalidation hint. Fence every server write
 against the form version even when the browser misses a notification.
+
+### Local example
+
+Run `bun run dev` in `apps/web` and open `/workspaces` on loopback. Choose
+**Start staff example**. Save a note, select it and type a draft. Open
+**Workspace: Pier rehearsal**, choose **Live** and cancel or confirm. Switch
+back to see the original test note. Another tab shares that session. A
+separate browser context gets its own synthetic identity and store.
+
+The Vite fixture uses a one-hour HttpOnly login binding and a separate form
+version. No real provider is connected. Even Live receipts are simulations.
+The fixture resets when the local server stops. The public query only
+changes the example presentation. Real portals must enforce read-only
+policy on the server and must never receive a staff adapter.

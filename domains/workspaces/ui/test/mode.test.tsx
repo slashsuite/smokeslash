@@ -1,7 +1,13 @@
 import { AppShell } from "@slashsuite/ui-react";
 import { renderToString } from "react-dom/server";
 import { expect, test } from "vitest";
-import { EnvironmentMode, PublicEnvironmentMode, type PublicEnvironment } from "../src";
+import {
+  WorkspaceMenu,
+  type WorkspaceSession,
+  EnvironmentMode,
+  PublicEnvironmentMode,
+  type PublicEnvironment,
+} from "../src";
 
 const uat = {
   mode: "test",
@@ -91,7 +97,6 @@ test("name stays at body size in a compact host", () => {
   expect(html).not.toMatch(/text-sm\/5[^>]*><bdi>/);
 });
 
-import { WorkspaceMenu, type WorkspaceSession } from "../src";
 const scope = { kind: "uat", workspaceId: "pier" } as const;
 const session: WorkspaceSession = {
   state: uat,
