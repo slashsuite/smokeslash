@@ -1,7 +1,13 @@
 import { AppShell } from "@slashsuite/ui-react";
 import { renderToString } from "react-dom/server";
 import { expect, test } from "vitest";
-import { EnvironmentMode, PublicEnvironmentMode, type PublicEnvironment } from "../src";
+import {
+  WorkspaceMenu,
+  type WorkspaceSession,
+  EnvironmentMode,
+  PublicEnvironmentMode,
+  type PublicEnvironment,
+} from "../src";
 
 const uat = {
   mode: "test",
@@ -60,6 +66,7 @@ test("invalid or stale snapshots fail closed", () => {
     { ...uat, delivery: undefined },
     { ...uat, serverNow: undefined },
     { ...uat, serverNow: NaN },
+    { ...uat, serverNow: { toString: null } },
     { ...uat, expiresAt: null },
     { ...smoke, expiresAt: undefined },
     { ...smoke, expiresAt: 10 },
@@ -89,4 +96,59 @@ test("name stays at body size in a compact host", () => {
     </AppShell>,
   );
   expect(html).not.toMatch(/text-sm\/5[^>]*><bdi>/);
+});
+
+const scope = { kind: "uat", workspaceId: "pier" } as const;
+const session: WorkspaceSession = {
+  state: uat,
+  scope,
+  choices: [{ ...scope, name: uat.name }, { kind: "live" }],
+  async switchTo() {},
+};
+test("the standalone staff menu adds no status when composed", () => {
+  const menu = <WorkspaceMenu session={session} />;
+  const html = renderToString(menu);
+  expect(html).toContain("Workspace: &lt;Pier&gt;");
+  expect(html).not.toContain('role="status"');
+  const header = renderToString(<EnvironmentMode state={uat} menu={menu} />);
+  expect(header.match(/role="status"/g)).toHaveLength(1);
+  expect(header).toContain("Workspace:");
+  expect(renderToString(<EnvironmentMode state={{ mode: "unknown" }} menu={menu} />)).not.toContain(
+    "Workspace:",
+  );
+});
+test("public, fixed, invalid, expired and revoked sessions have no actions", () => {
+  for (const state of [uat, smoke, { mode: "live" } as const]) {
+    expect(render(state)).not.toContain("<button");
+    expect(external(state)).not.toContain("<button");
+  }
+  for (const change of [
+    { state: smoke },
+    { state: { mode: "unknown" } as const },
+    { state: { ...uat, expiresAt: 10 } },
+    { choices: [] },
+    { choices: [{ ...scope, name: uat.name }] },
+    { choices: [{ kind: "live" } as const] },
+  ]) {
+    expect(renderToString(<WorkspaceMenu session={{ ...session, ...change }} />)).toBe("");
+  }
+});
+
+function malformedHeader(state: unknown, adapter: unknown) {
+  return renderToString(
+    // @ts-expect-error Exercise runtime data from an untyped host at a single boundary.
+    <EnvironmentMode state={state} menu={<WorkspaceMenu session={adapter} />} />,
+  );
+}
+test("malformed placements and host choices cannot enable switching", () => {
+  for (const state of [null, undefined])
+    expect(malformedHeader(state, session)).not.toContain("Workspace:");
+  const state = { ...uat, delivery: ["captured"] };
+  const header = malformedHeader(state, { ...session, state });
+  expect(header).toContain("Environment unknown");
+  expect(header).not.toContain("Workspace:");
+  for (const choice of [null, smoke, { kind: "uat", name: 42, workspaceId: "bad" }]) {
+    const choices = [{ ...scope, name: uat.name }, choice];
+    expect(malformedHeader(uat, { ...session, choices })).not.toContain("Workspace:");
+  }
 });

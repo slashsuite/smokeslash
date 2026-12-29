@@ -1,7 +1,7 @@
 import { MemoryStore, service } from "@slashsuite/smokeslash/workspaces";
 import { captureService, MemoryCaptureStore, encodeRequest } from "@slashsuite/smokeslash/capture";
 import { calendarProvider } from "@slashsuite/smokeslash/capture/api";
-import { PublicEnvironmentMode } from "@slashsuite/smokeslash/workspaces/ui";
+import { EnvironmentMode, PublicEnvironmentMode, WorkspaceMenu, type WorkspaceSession } from "@slashsuite/smokeslash/workspaces/ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import assert from "node:assert/strict";
@@ -68,3 +68,15 @@ assert.match(
   ),
   /TEST MODE/,
 );
+const staff: WorkspaceSession = {
+  state: { mode: "live" },
+  scope: { kind: "live" },
+  choices: [{ kind: "live" }, { ...target.scope, name: "Rehearsal" }],
+  async switchTo() {
+    throw new Error("Rendering must not switch the session");
+  },
+};
+const menu = createElement(WorkspaceMenu, { session: staff });
+const header = renderToStaticMarkup(createElement(EnvironmentMode, { state: staff.state, menu }));
+assert.match(header, /Workspace: Live/);
+assert.equal(header.match(/role="status"/g)?.length, 1);

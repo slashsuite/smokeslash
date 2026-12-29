@@ -1,5 +1,13 @@
-import { Caption, Card, Prose, Stack, Text } from "@slashsuite/ui-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Caption, Card, ConfirmDialog, Menu, Prose, Stack, Text } from "@slashsuite/ui-react";
+import {
+  createContext,
+  useId,
+  useRef,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 
 type Test = { mode: "test"; serverNow: number } & (
   | { kind: "uat"; expiresAt?: number }
@@ -31,8 +39,9 @@ function validTest(state: Test) {
 }
 
 function useExpired(state: PublicEnvironment) {
-  const deadline = state.mode === "test" ? state.expiresAt : undefined;
-  const now = state.mode === "test" ? state.serverNow : 0;
+  const test = state?.mode === "test" && validTest(state) ? state : undefined;
+  const deadline = test?.expiresAt;
+  const now = test?.serverNow ?? 0;
   const [expired, setExpired] = useState(false);
   const snapshot = `${now}:${deadline}`;
   const [previous, setPrevious] = useState(snapshot);
@@ -61,15 +70,14 @@ function Status({
   details,
   className,
 }: Placement & { state: PublicEnvironment; details?: Details | undefined }) {
-  const expired = useExpired(state);
-  const test = state.mode === "test" && !expired ? state : undefined;
+  const test = state.mode === "test" ? state : undefined;
   const visibleDetails = test ? details : undefined;
   return (
     <div
       role="status"
       aria-label="Environment mode"
       data-testid="environment-mode"
-      data-mode={expired ? "unknown" : state.mode}
+      data-mode={state.mode}
       data-kind={test?.kind}
       data-delivery={visibleDetails?.delivery}
       className={className}
@@ -116,7 +124,15 @@ export function PublicEnvironmentMode({
   state,
   className,
 }: Placement & { state: PublicEnvironment }) {
-  return placement(state, className);
+  return placement(useExpired(state) ? unknownMode : state, className);
+}
+
+const unknownMode = { mode: "unknown" } as const;
+const standalone = Symbol("standalone");
+const placementState = createContext<Environment | typeof standalone>(standalone);
+
+function validDelivery(value: unknown) {
+  return typeof value === "string" && Object.hasOwn(labels, value);
 }
 
 export function EnvironmentMode({
@@ -124,18 +140,152 @@ export function EnvironmentMode({
   className,
   menu,
 }: Placement & { state: Environment; menu?: ReactNode }) {
+  const expired = useExpired(state);
   const invalid =
     state?.mode === "test" &&
-    (typeof state.name !== "string" ||
-      !state.name.trim() ||
-      typeof state.delivery !== "string" ||
-      !Object.hasOwn(labels, state.delivery));
+    (typeof state.name !== "string" || !state.name.trim() || !validDelivery(state.delivery));
+  const verified = invalid || expired ? unknownMode : state;
   return (
     <Stack gap="sm">
-      {invalid
-        ? placement({ mode: "unknown" }, className)
-        : placement(state, className, state?.mode === "test" ? state : undefined)}
-      {menu}
+      {placement(verified, className, verified?.mode === "test" ? verified : undefined)}
+      <placementState.Provider value={verified}>{menu}</placementState.Provider>
     </Stack>
+  );
+}
+
+export type WorkspaceScope = { kind: "live" } | { kind: "uat"; workspaceId: string };
+export type WorkspaceChoice = { kind: "live" } | { kind: "uat"; workspaceId: string; name: string };
+export type WorkspaceSession = {
+  state: Environment;
+  scope: WorkspaceScope;
+  choices: readonly WorkspaceChoice[];
+  switchTo(scope: WorkspaceScope): Promise<void>;
+};
+
+function choiceName(choice: WorkspaceChoice) {
+  return choice.kind === "live" ? "Live" : choice.name;
+}
+function sameScope(a: WorkspaceScope, b: WorkspaceScope) {
+  return a.kind === "live"
+    ? b.kind === "live"
+    : b.kind === "uat" && a.workspaceId === b.workspaceId;
+}
+
+function matches(state: Environment, current: WorkspaceChoice) {
+  if (state.mode === "live") return current.kind === "live";
+  return (
+    state.mode === "test" &&
+    state.kind === "uat" &&
+    validTest(state) &&
+    validDelivery(state.delivery) &&
+    current.kind === "uat" &&
+    current.name === state.name
+  );
+}
+function interactive(c: WorkspaceChoice) {
+  return (
+    c?.kind === "live" ||
+    (c?.kind === "uat" &&
+      typeof c.name === "string" &&
+      c.name.trim() &&
+      typeof c.workspaceId === "string" &&
+      c.workspaceId.trim())
+  );
+}
+function optionsFor(choices: readonly WorkspaceChoice[]) {
+  const list = choices;
+  if (!Array.isArray(choices)) return [];
+  return list.filter(interactive);
+}
+type MenuProps = { session: WorkspaceSession; unsaved?: boolean };
+export function WorkspaceMenu(props: MenuProps) {
+  const { state, scope, choices } = props.session;
+  const parent = useContext(placementState);
+  const expired = useExpired(parent === standalone ? state : unknownMode);
+  if (!state || !scope) return null;
+  const options = optionsFor(choices);
+  const current = options.find((c) => sameScope(c, scope));
+  if (
+    (parent !== standalone && parent !== state) ||
+    expired ||
+    !current ||
+    !matches(state, current) ||
+    !options.some((c) => !sameScope(c, scope))
+  )
+    return null;
+  return <Actions {...props} current={current} options={options} />;
+}
+
+function Actions({
+  session,
+  unsaved,
+  current,
+  options,
+}: MenuProps & { current: WorkspaceChoice; options: WorkspaceChoice[] }) {
+  const { scope, state } = session;
+  const triggerId = useId();
+  const locked = useRef<Environment>(undefined);
+  const [selected, select] = useState<WorkspaceChoice>();
+  const [submitted, submit] = useState<Environment>();
+  const [failure, fail] = useState<Environment>();
+  if (failure === state) return <Prose>Switch not verified. Recheck your session.</Prose>;
+  if (submitted === state) return null;
+  function item(choice: WorkspaceChoice) {
+    const active = sameScope(choice, scope);
+    return {
+      label: choiceName(choice) + (active ? " (current)" : ""),
+      icon: active ? ("check" as const) : undefined,
+      onClick: () => {
+        if (!active) select(choice);
+      },
+    };
+  }
+  const target =
+    selected && !sameScope(selected, scope)
+      ? options.find((choice) => sameScope(choice, selected))
+      : undefined;
+  return (
+    <>
+      <Menu
+        id={triggerId}
+        trigger="button"
+        label={`Workspace: ${choiceName(current)}`}
+        items={[item(current), ...options.filter((c) => !sameScope(c, scope)).map(item)]}
+      />
+      {target && (
+        <ConfirmDialog
+          title={`Switch to ${choiceName(target)}?`}
+          description={
+            <>
+              {target.kind === "live"
+                ? "Changes will affect live records and messages may be sent."
+                : "You will work with test records. No records will be copied."}
+              {unsaved && " Unsaved changes will be discarded."}
+              {" Any unsaved changes in other tabs for this session will be discarded."}
+            </>
+          }
+          confirm={target.kind === "live" ? "Switch to Live" : "Switch workspace"}
+          onClose={() => {
+            select(undefined);
+            document.getElementById(triggerId)?.focus();
+          }}
+          onConfirm={async () => {
+            if (locked.current === state) return;
+            locked.current = state;
+            select(undefined);
+            submit(state);
+            try {
+              await session.switchTo(
+                target.kind === "live"
+                  ? { kind: "live" }
+                  : { kind: "uat", workspaceId: target.workspaceId },
+              );
+            } catch {
+              fail(state);
+            }
+          }}
+        />
+      )}
+    </>
   );
 }

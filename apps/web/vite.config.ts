@@ -3,10 +3,16 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { workspaceHost } from "./workspace-host.ts";
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   plugins: [
+    {
+      name: "local-inspections",
+      configureServer: workspaceHost,
+      configurePreviewServer: workspaceHost,
+    },
     cloudflare({
       viteEnvironment: { name: "ssr" },
       // The plugin probes for a free debugger port starting at 9229, and two runs probing at once

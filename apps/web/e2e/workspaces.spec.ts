@@ -2,19 +2,20 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { snapshot } from "@slashsuite/pixelslash-playwright";
 
-function statuses(page: Page) {
-  return page.getByRole("status", { name: "Environment mode" });
-}
-async function initialMarkers(page: Page) {
-  const regions = statuses(page);
-  await expect(regions).toHaveCount(2);
-  await expect(regions.first()).toHaveAttribute("data-testid", "environment-mode");
-  await expect(regions.last()).toHaveAttribute("data-testid", "environment-mode");
-  await expect(regions.first()).toHaveAttribute("data-mode", "live");
-  await expect(regions.last()).toHaveAttribute("data-mode", "test");
-  await expect(regions.last()).toHaveAttribute("data-kind", "uat");
-  await expect(regions.last()).toHaveAttribute("data-delivery", "captured");
-}
+import {
+  statuses,
+  initialMarkers,
+  trigger,
+  note,
+  confirm,
+  start,
+  choose,
+  verify,
+  save,
+  api,
+  testNote,
+  liveNote,
+} from "./inspections";
 async function accessible(page: Page) {
   const result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -37,45 +38,11 @@ test("public response omits private workspace data", async ({ page }) => {
     /Harbour restoration|data-delivery|Messages captured|NorthWestBreakwater/,
   );
   await expect(statuses(page)).toHaveText("TEST MODE · UAT");
-});
-
-test("keyboard selection expires inside the dialog and on the page", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (
-      message.type() === "error" ||
-      /hydrat|did not match|Minified React error/i.test(message.text())
-    )
-      errors.push(message.text());
-  });
-  const start = new Date("2026-01-01T00:00:00Z");
-  await page.clock.install({ time: start });
-  await page.clock.pauseAt(new Date(start.getTime() + 60000));
-  await page.goto("/workspaces");
-  const selector = page.getByRole("combobox", { name: "Workspace" });
-  await expect(selector).toBeEnabled();
-  await initialMarkers(page);
-  await expect(page).toHaveURL(/\/workspaces$/);
-  await page.getByRole("button", { name: "Review inspection" }).press("Shift+Tab");
-  await expect(selector).toBeFocused();
-  await selector.press("ArrowDown");
-  await expect(statuses(page).last()).toHaveAttribute("data-kind", "smoke");
-  await page.clock.fastForward(2000);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Enter");
-  const warning = page.getByRole("dialog").getByRole("status", { name: "Environment mode" });
-  await expect(warning).toBeVisible();
-  await expect(warning).toContainText("TEST MODE");
-  await page.clock.fastForward(1100);
-  await expect(warning).toHaveAttribute("data-mode", "unknown");
-  await page.keyboard.press("Escape");
-  await expect(statuses(page).last()).toContainText("Environment unknown");
-  expect(errors).toEqual([]);
+  await expect(page.getByRole("button")).toHaveCount(0);
 });
 
 for (const width of [360, 640]) {
-  test(`long workspace fits at ${width}px`, async ({ page }) => {
+  test(`long workspace fits at ${width}px`, async ({ page, isMobile }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/workspaces");
     const warning = statuses(page).last();
@@ -88,12 +55,12 @@ for (const width of [360, 640]) {
     await expect(
       warning.getByTitle("Harbour restoration · " + "NorthWestBreakwater".repeat(8)),
     ).toBeVisible();
-    await expect(warning.getByText("TEST MODE", { exact: false })).toHaveCSS("font-size", "16px");
+    await expect(page.getByRole("button", { name: "Start staff example" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
     await accessible(page);
-    await snapshot(page, `workspaces-${width}`);
+    await snapshot(page, isMobile ? `workspaces-phone-${width}` : `workspaces-${width}`);
   });
 }
 
@@ -115,7 +82,7 @@ test("workspace controls keep contrast through hydration", async ({ page }) => {
     });
   });
   await page.goto("/workspaces");
-  await expect(page.getByRole("combobox", { name: "Workspace" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Start staff example" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Review inspection" })).toBeEnabled();
   await accessible(page);
 });
@@ -136,4 +103,139 @@ test("a thirty-day rehearsal survives the browser timer limit", async ({ page })
   await expect(
     page.getByRole("dialog").getByRole("status", { name: "Environment mode" }),
   ).toHaveAttribute("data-mode", "unknown");
+});
+
+test("keyboard confirmation cancels without losing a draft", async ({ page }) => {
+  await start(page);
+  const before = await verify(page, false, []);
+  await note(page).fill("Unfinished");
+  await trigger(page).press("ArrowDown");
+  await expect(page.getByRole("menuitem")).toHaveText(["Pier rehearsal (current)", "Live"]);
+  await accessible(page);
+  await snapshot(page, "staff-menu");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Changes will affect live records and messages may be sent.");
+  await expect(dialog).toContainText("Unsaved changes will be discarded.");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+  });
+  await accessible(page);
+  await snapshot(page, "return-live");
+  await page.keyboard.press("Escape");
+  await expect(trigger(page)).toBeFocused();
+  await expect(note(page)).toHaveValue("Unfinished");
+  expect(await verify(page, false, [])).toBe(before);
+});
+
+test("both directions clear selection and isolate records and users", async ({ page, browser }) => {
+  const other = await browser.newPage();
+  try {
+    await start(other);
+    const independent = await verify(other, false, []);
+    await start(page);
+    const old = await verify(page, false, []);
+    await save(page, "Pier");
+    await verify(page, false, [testNote]);
+    await page.getByRole("button", { name: testNote, exact: true }).click();
+    await note(page).fill("Discard this");
+    await choose(page, "Live");
+    await confirm(page).click();
+    await verify(page, true, []);
+    expect(await verify(other, false, [])).toBe(independent);
+    await expect(page.getByText(/Selected inspection|Captured locally/)).toHaveCount(0);
+    await expect(note(page)).toHaveValue("");
+    expect((await api(page, "save", old)).status()).toBe(409);
+    await save(page, "Dock");
+    await verify(page, true, [liveNote]);
+    await choose(page, "Pier rehearsal");
+    await confirm(page).click();
+    await verify(page, false, [testNote]);
+    await expect(page.getByText(/Selected inspection|Simulated locally/)).toHaveCount(0);
+    expect((await api(page, "save", old)).status()).toBe(409);
+    expect(await verify(other, false, [])).toBe(independent);
+  } finally {
+    await other.close();
+  }
+});
+
+test("denial refreshes the previous workspace before restoring writes", async ({ page }) => {
+  await start(page);
+  const sibling = await page.context().newPage();
+  await sibling.goto("/workspaces");
+  await note(sibling).fill("Still editing");
+  await note(page).fill("Keep this too");
+  await choose(page, "Live");
+  expect((await api(page, "deny")).ok()).toBe(true);
+  await confirm(page).click();
+  await expect(page.getByText(/Request not confirmed/)).toBeVisible();
+  await verify(page, false, []);
+  await expect(trigger(page)).toHaveCount(0);
+  await expect(trigger(sibling)).toHaveCount(0);
+  await expect(note(sibling)).toHaveValue("Still editing");
+  await expect(note(page)).toHaveValue("Keep this too");
+  await save(page, "Pier");
+  await verify(page, false, [testNote]);
+});
+
+test("revoking a target removes it after confirmation", async ({ page }) => {
+  await start(page);
+  await choose(page, "Live");
+  await confirm(page).click();
+  await verify(page, true, []);
+  await choose(page, "Pier rehearsal");
+  expect((await api(page, "revoke")).ok()).toBe(true);
+  await confirm(page).click();
+  await expect(page.getByText(/Request not confirmed/)).toBeVisible();
+  await verify(page, true, []);
+  await expect(trigger(page)).toHaveCount(0);
+});
+
+test("revoked current workspace never falls back to live", async ({ page }) => {
+  await start(page);
+  const previous = await verify(page, false, []);
+  expect((await api(page, "revoke")).ok()).toBe(true);
+  await note(page).fill("Rejected");
+  await page.getByRole("button", { name: "Save inspection" }).click();
+  await expect(statuses(page).last()).toHaveAttribute("data-mode", "unknown");
+  await expect(note(page)).toHaveCount(0);
+  expect(await (await api(page, "current")).json()).toEqual({ signedOut: true });
+  await page.getByRole("button", { name: "Sign in as new staff" }).click();
+  expect(await verify(page, false, [])).not.toBe(previous);
+});
+
+test("lost acknowledgement locks actions until independent recovery", async ({ page }) => {
+  await start(page);
+  const release = Promise.withResolvers<void>();
+  const committed = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route("**/__inspection/switch", async (route) => {
+    requests++;
+    expect(route.request().postData()).toBe('{"kind":"live"}');
+    const response = await route.fetch();
+    expect(response.status()).toBe(204);
+    committed.resolve();
+    await release.promise;
+    await route.abort();
+  });
+  await page.route("**/__inspection/current", (route) => route.abort(), { times: 1 });
+  await choose(page, "Live");
+  await confirm(page).evaluate((button) => {
+    if (button instanceof HTMLButtonElement) {
+      button.click();
+      button.click();
+    }
+  });
+  await committed.promise;
+  await expect(page.getByText("Checking workspace...")).toBeVisible();
+  await expect(note(page)).toHaveCount(0);
+  await expect(trigger(page)).toHaveCount(0);
+  release.resolve();
+  await expect(statuses(page).last()).toHaveAttribute("data-mode", "unknown");
+  await expect(note(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Recheck session" }).click();
+  await verify(page, true, []);
+  expect(requests).toBe(1);
 });

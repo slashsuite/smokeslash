@@ -31,6 +31,7 @@
     "@playwright/test": "1.66.1",
     "@slashsuite/pixelslash": "^0.11.1",
     "@slashsuite/pixelslash-playwright": "^0.1.0",
+    "@slashsuite/smokeslash-workspaces": "workspace:*",
     "@tanstack/router-cli": "^1.168.4",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
