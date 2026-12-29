@@ -42,7 +42,7 @@ test("public response omits private workspace data", async ({ page }) => {
 });
 
 for (const width of [360, 640]) {
-  test(`long workspace fits at ${width}px`, async ({ page }) => {
+  test(`long workspace fits at ${width}px`, async ({ page, isMobile }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/workspaces");
     const warning = statuses(page).last();
@@ -60,7 +60,7 @@ for (const width of [360, 640]) {
       width,
     );
     await accessible(page);
-    await snapshot(page, `workspaces-${width}`);
+    await snapshot(page, isMobile ? `workspaces-phone-${width}` : `workspaces-${width}`);
   });
 }
 

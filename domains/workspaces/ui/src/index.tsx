@@ -1,5 +1,13 @@
 import { Caption, Card, ConfirmDialog, Menu, Prose, Stack, Text } from "@slashsuite/ui-react";
-import { createContext, useId, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useId,
+  useRef,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 
 type Test = { mode: "test"; serverNow: number } & (
   | { kind: "uat"; expiresAt?: number }
@@ -216,6 +224,7 @@ function Actions({
 }: MenuProps & { current: WorkspaceChoice; options: WorkspaceChoice[] }) {
   const { scope, state } = session;
   const triggerId = useId();
+  const locked = useRef<Environment>(undefined);
   const [selected, select] = useState<WorkspaceChoice>();
   const [submitted, submit] = useState<Environment>();
   const [failure, fail] = useState<Environment>();
@@ -232,7 +241,9 @@ function Actions({
     };
   }
   const target =
-    selected && options.includes(selected) && !sameScope(selected, scope) ? selected : undefined;
+    selected && !sameScope(selected, scope)
+      ? options.find((choice) => sameScope(choice, selected))
+      : undefined;
   return (
     <>
       <Menu
@@ -259,6 +270,8 @@ function Actions({
             document.getElementById(triggerId)?.focus();
           }}
           onConfirm={async () => {
+            if (locked.current === state) return;
+            locked.current = state;
             select(undefined);
             submit(state);
             try {
