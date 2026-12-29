@@ -1,4 +1,4 @@
-import { sessionMethods, type Config, type IssuerConfig } from "./store.js";
+import { sessionMethods, type Config, type SessionFence, type WorkspaceStore } from "./store.js";
 import {
   type Context,
   type RequestContext,
@@ -80,8 +80,13 @@ function isClaims(v: unknown): v is Claims {
     hasKind(c.scope)
   );
 }
-function authorizer({ application, identity }: IssuerConfig) {
-  return async function authorize(r: RequestContext, limit?: readonly string[]) {
+type IssuerConfig = Pick<Config, "application" | "identity" | "now"> & {
+  store: Pick<WorkspaceStore, "generation"> & { readonly sessions?: Pick<SessionFence, "current"> };
+};
+function issuance({ application, identity, store, now = Date.now }: IssuerConfig) {
+  id(application);
+  const trusted = new WeakSet<Context>();
+  async function authorize(r: RequestContext, limit?: readonly string[]) {
     requireValid(r.application === application, "wrong application");
     const roles = await identity.authorize(r);
     requireValid(Array.isArray(roles), "ended session");
@@ -90,10 +95,8 @@ function authorizer({ application, identity }: IssuerConfig) {
     const requested = Object.freeze(limit.map(id));
     for (const role of requested) requireValid(current.includes(role), "roles changed");
     return requested;
-  };
-}
-function freshness(now: () => number) {
-  return function fresh(c: Omit<Context, symbol>) {
+  }
+  function fresh(c: Omit<Context, symbol>) {
     requireValid(
       Number.isSafeInteger(c.issued) &&
         c.issued <= now() + clockSkew &&
@@ -101,13 +104,7 @@ function freshness(now: () => number) {
         c.expires > now(),
       "expired context",
     );
-  };
-}
-function issuance(config: IssuerConfig) {
-  const { application, store, now = Date.now } = config;
-  id(application);
-  const trusted = new WeakSet<Context>();
-  const authorize = authorizer(config);
+  }
   const currentGeneration = (r: RequestContext) =>
     store.sessions ? store.sessions.current(r) : store.generation(r);
   async function enter(input: RequestContext, limit?: readonly string[]) {
@@ -131,7 +128,6 @@ function issuance(config: IssuerConfig) {
     trusted.add(c);
     return c;
   }
-  const fresh = freshness(now);
   async function check(c: Context) {
     requireValid(trusted.has(c) && (issuedContexts.get(c) ?? 0) > now(), "unverified context");
     fresh(c);

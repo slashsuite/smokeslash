@@ -67,8 +67,8 @@ async function setup(url: string) {
       const app = new URL(url);
       app.username = name;
       app.password = password;
-      const child = Bun.spawn([process.execPath, import.meta.path], {
-        env: { APP_DATABASE_URL: app.href },
+      const child = Bun.spawn([process.execPath, import.meta.path, "--application"], {
+        env: { SMOKESLASH_PACK_APP_URL: app.href },
         stderr: "inherit",
       });
       assert.equal(await child.exited, 0);
@@ -83,8 +83,10 @@ async function setup(url: string) {
   }
 }
 
-if (process.env.SMOKESLASH_TEST_DATABASE_URL) await setup(process.env.SMOKESLASH_TEST_DATABASE_URL);
-else {
-  assert(process.env.APP_DATABASE_URL);
-  await application(process.env.APP_DATABASE_URL);
+if (process.argv[2] === "--application") {
+  assert(process.env.SMOKESLASH_PACK_APP_URL);
+  await application(process.env.SMOKESLASH_PACK_APP_URL);
+} else {
+  assert(process.env.SMOKESLASH_TEST_DATABASE_URL);
+  await setup(process.env.SMOKESLASH_TEST_DATABASE_URL);
 }
