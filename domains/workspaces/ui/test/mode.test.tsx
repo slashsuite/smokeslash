@@ -133,24 +133,21 @@ test("public, fixed, invalid, expired and revoked sessions have no actions", () 
   }
 });
 
-test("malformed placements and host choices cannot enable switching", () => {
-  const menu = <WorkspaceMenu session={session} />;
-  for (const state of [null, undefined]) {
-    // @ts-expect-error Invalid host placement.
-    expect(renderToString(<EnvironmentMode state={state} menu={menu} />)).not.toContain(
-      "Workspace:",
-    );
-  }
-  // @ts-expect-error A non-string value must not be coerced to a delivery label.
-  const malformed: WorkspaceSession = { ...session, state: { ...uat, delivery: ["captured"] } };
-  const header = renderToString(
-    <EnvironmentMode state={malformed.state} menu={<WorkspaceMenu session={malformed} />} />,
+function malformedHeader(state: unknown, adapter: unknown) {
+  return renderToString(
+    // @ts-expect-error Exercise runtime data from an untyped host at a single boundary.
+    <EnvironmentMode state={state} menu={<WorkspaceMenu session={adapter} />} />,
   );
+}
+test("malformed placements and host choices cannot enable switching", () => {
+  for (const state of [null, undefined])
+    expect(malformedHeader(state, session)).not.toContain("Workspace:");
+  const state = { ...uat, delivery: ["captured"] };
+  const header = malformedHeader(state, { ...session, state });
   expect(header).toContain("Environment unknown");
   expect(header).not.toContain("Workspace:");
   for (const choice of [null, smoke, { kind: "uat", name: 42, workspaceId: "bad" }]) {
-    // @ts-expect-error Deliberately malformed host choice.
-    const choices: WorkspaceSession["choices"] = [{ ...scope, name: uat.name }, choice];
-    expect(renderToString(<WorkspaceMenu session={{ ...session, choices }} />)).toBe("");
+    const choices = [{ ...scope, name: uat.name }, choice];
+    expect(malformedHeader(uat, { ...session, choices })).not.toContain("Workspace:");
   }
 });

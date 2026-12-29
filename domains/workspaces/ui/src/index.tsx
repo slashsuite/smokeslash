@@ -31,8 +31,8 @@ function validTest(state: Test) {
 }
 
 function useExpired(state: PublicEnvironment) {
-  const deadline = state.mode === "test" ? state.expiresAt : undefined;
-  const now = state.mode === "test" ? state.serverNow : 0;
+  const deadline = state?.mode === "test" && validTest(state) ? state.expiresAt : undefined;
+  const now = state?.mode === "test" ? state.serverNow : 0;
   const [expired, setExpired] = useState(false);
   const snapshot = `${now}:${deadline}`;
   const [previous, setPrevious] = useState(snapshot);
@@ -61,15 +61,14 @@ function Status({
   details,
   className,
 }: Placement & { state: PublicEnvironment; details?: Details | undefined }) {
-  const expired = useExpired(state);
-  const test = state.mode === "test" && !expired ? state : undefined;
+  const test = state.mode === "test" ? state : undefined;
   const visibleDetails = test ? details : undefined;
   return (
     <div
       role="status"
       aria-label="Environment mode"
       data-testid="environment-mode"
-      data-mode={expired ? "unknown" : state.mode}
+      data-mode={state.mode}
       data-kind={test?.kind}
       data-delivery={visibleDetails?.delivery}
       className={className}
@@ -116,9 +115,10 @@ export function PublicEnvironmentMode({
   state,
   className,
 }: Placement & { state: PublicEnvironment }) {
-  return placement(state, className);
+  return placement(useExpired(state) ? unknownMode : state, className);
 }
 
+const unknownMode = { mode: "unknown" } as const;
 const standalone = Symbol("standalone");
 const placementState = createContext<Environment | typeof standalone>(standalone);
 
@@ -131,15 +131,15 @@ export function EnvironmentMode({
   className,
   menu,
 }: Placement & { state: Environment; menu?: ReactNode }) {
+  const expired = useExpired(state);
   const invalid =
     state?.mode === "test" &&
     (typeof state.name !== "string" || !state.name.trim() || !validDelivery(state.delivery));
+  const verified = invalid || expired ? unknownMode : state;
   return (
     <Stack gap="sm">
-      {invalid
-        ? placement({ mode: "unknown" }, className)
-        : placement(state, className, state?.mode === "test" ? state : undefined)}
-      <placementState.Provider value={state}>{menu}</placementState.Provider>
+      {placement(verified, className, verified?.mode === "test" ? verified : undefined)}
+      <placementState.Provider value={verified}>{menu}</placementState.Provider>
     </Stack>
   );
 }
@@ -192,7 +192,7 @@ type MenuProps = { session: WorkspaceSession; unsaved?: boolean };
 export function WorkspaceMenu(props: MenuProps) {
   const { state, scope, choices } = props.session;
   const parent = useContext(placementState);
-  const expired = useExpired(state ?? { mode: "unknown" });
+  const expired = useExpired(parent === standalone ? state : unknownMode);
   if (!state || !scope) return null;
   const options = optionsFor(choices);
   const current = options.find((c) => sameScope(c, scope));
