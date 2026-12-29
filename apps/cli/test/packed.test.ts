@@ -9,6 +9,7 @@ const consumer = `
 import * as verify from "@slashsuite/smokeslash/verify";
 const { CHECK_IDS, createAdapterRunner, executeReleaseVerify, executeVerify } = verify;
 for (const fn of [
+  verify.verifyDeployment, verify.createBombadilAdapter,
   verify.compareBaselineReports, verify.createBaselineComparisonAdapter,
   verify.evaluateDeclaredTablesAndGrants, verify.createDeclaredTablesAndGrantsAdapter,
   verify.verifyOwnershipCleanup, verify.createOwnershipCleanupAdapter,
@@ -154,7 +155,7 @@ function checkInventory(entries: string[]) {
     "index.js",
     "verify/index.js",
   ];
-  for (const name of "baseline cleanup command grants-parse grants index model queue receipts render roles-eval roles-parse roles runner scope types validate".split(
+  for (const name of "baseline bombadil cleanup command deploy grants-parse grants index model queue receipts render roles-eval roles-parse roles runner scope types validate".split(
     " ",
   ))
     allowed.push("verify/" + name + ".d.ts");

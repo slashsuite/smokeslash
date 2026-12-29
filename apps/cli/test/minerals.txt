@@ -1,0 +1,15 @@
+import { always } from "@antithesishq/bombadil";
+import { actions, extract, registerCustomAction } from "@antithesishq/bombadil/browser";
+
+const sample = extract(({ document }) => document.querySelector("output")?.textContent ?? "");
+let checkedRuby = false;
+export const knownMineral = always(() => {
+  checkedRuby = sample.current === "ruby";
+  return checkedRuby || sample.current === "amber";
+});
+
+const record = registerCustomAction("record", async (document, window, observed) => {
+  const response = await window.fetch(observed ? "/observe" : "/record", { method: "POST" });
+  document.querySelector("output").textContent = await response.text();
+});
+export const explore = actions(() => [record(checkedRuby)]);
