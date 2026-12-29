@@ -12,6 +12,7 @@ test.runIf(executable).each(["ruby", "corrupt"])(
     const { host, bins } = fixture();
     const root = mkdtempSync(join(tmpdir(), "minerals-"));
     let write: ((observe: boolean) => Promise<void>) | undefined;
+    let actions = 0;
     let observations = 0;
     const server = Bun.serve({
       hostname: "127.0.0.1",
@@ -41,10 +42,15 @@ test.runIf(executable).each(["ruby", "corrupt"])(
             return;
           }
           bins.get(run.workspaceId)?.push("ruby");
+          actions++;
         };
         return adapter(run, guard);
       };
-      host.evidence = async (run) => ({ ...(await evidence(run)), properties: observations });
+      host.evidence = async (run) => ({
+        ...(await evidence(run)),
+        actions,
+        properties: observations,
+      });
       const result = await verifyDeployment(
         { ...event, origin },
         { ...host, target: { ...host.target, origin } },

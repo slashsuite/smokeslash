@@ -23,7 +23,7 @@ test("overlapping deployments keep their samples and captures away from UAT and 
     if (++entered === 2) both.resolve();
     await both.promise;
     expect([...bins.values()]).toEqual([["cobalt"], ["amber"], ["amber"]]);
-    expect([...receipts.values()]).toEqual([["amber"], ["amber"]]);
+    expect([...receipts.values()]).toEqual(runs.map((item) => [item.runId + ":amber"]));
     return true;
   };
   const results = await Promise.all(
@@ -132,16 +132,20 @@ test.each([
   expect(bins.has(run.workspaceId)).toBe(true);
 });
 
-test("corrupt sample and unavailable capture are detected from the store", async () => {
-  const { host, bins, receipts } = fixture();
-  host.explore = async (run, guard) => {
-    await guard();
-    bins.get(run.workspaceId)?.push("cobalt", "ruby");
-    receipts.clear();
-    return true;
-  };
-  expect((await verifyDeployment(event, host)).phase).toBe("proof");
-});
+test.each(["report", "receipt"])(
+  "detects corrupt %s from the store after successful exploration",
+  async (fault) => {
+    const { host, bins, receipts } = fixture();
+    const explore = host.explore.bind(host);
+    host.explore = async (run, guard) => {
+      await explore(run, guard);
+      if (fault === "report") bins.get(run.workspaceId)?.push("cobalt");
+      else receipts.clear();
+      return true;
+    };
+    expect((await verifyDeployment(event, host)).phase).toBe("proof");
+  },
+);
 
 test("skipped checks, skipped exploration and failed cleanup cannot verify", async () => {
   const { host } = fixture();
@@ -195,23 +199,45 @@ test("the host sweeps abandoned and retained samples independently of the worker
   expect(retention.size).toBe(0);
 });
 
-test("six ordinary checks cannot compensate for a missing Bombadil property", async () => {
-  const { host } = fixture();
-  const evidence = host.evidence.bind(host);
-  host.evidence = async (run) => ({ ...(await evidence(run)), properties: 0 });
+test.each(["uat", "other"])(
+  "deleting %s during cleanup fails independent ownership verification",
+  async (id) => {
+    const { host, bins } = fixture();
+    bins.set("other", ["amber"]);
+    const cleanup = host.cleanup.bind(host);
+    host.cleanup = async (run) => {
+      bins.delete(id);
+      return cleanup(run);
+    };
+    expect(await verifyDeployment(event, host)).toMatchObject({
+      exitCode: 1,
+      phase: "cleanup",
+      report: { exitCode: 1 },
+    });
+  },
+);
+
+test("a capture under a foreign owner blocks verification", async () => {
+  const { host, receipts } = fixture();
+  const explore = host.explore.bind(host);
+  host.explore = async (run, guard) => {
+    receipts.set("other", ["amber"]);
+    return explore(run, guard);
+  };
   expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "proof" });
 });
 
-test("deleting a neighbour during cleanup fails independent ownership verification", async () => {
+test("journey samples cannot substitute for Bombadil coverage", async () => {
   const { host, bins } = fixture();
-  const cleanup = host.cleanup.bind(host);
-  host.cleanup = async (run) => {
-    bins.delete("uat");
-    return cleanup(run);
+  const journey = host.journey.bind(host);
+  host.journey = async (run, guard) => {
+    await journey(run, guard);
+    bins.get(run.workspaceId)?.push("ruby");
+    return true;
   };
-  expect(await verifyDeployment(event, host)).toMatchObject({
-    exitCode: 1,
-    phase: "cleanup",
-    report: { exitCode: 1 },
-  });
+  host.explore = async (_, guard) => {
+    await guard();
+    return true;
+  };
+  expect(await verifyDeployment(event, host)).toMatchObject({ exitCode: 1, phase: "proof" });
 });
