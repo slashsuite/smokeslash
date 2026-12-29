@@ -112,12 +112,16 @@ function archive(version: string) {
   const directory = z.string().min(1).parse(process.env.SMOKESLASH_PACK_DIR);
   mkdirSync(directory);
   execFileSync("bun", ["install", "--frozen-lockfile"], { stdio: "inherit" });
-  execFileSync("bunx", ["moon", "run", "cli:test", "--force"], { stdio: "inherit" });
+  const log = execFileSync("bunx", ["moon", "run", "cli:test", "--force"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  process.stdout.write(log);
   const name = "slashsuite-smokeslash-" + version + ".tgz";
   assert.deepEqual(readdirSync(directory), [name], "Expected one tested archive");
   const path = join(directory, name);
   const bytes = readFileSync(path);
-  process.stdout.write(name + " tested " + sri(bytes) + "\n");
+  assert(log.includes(" files " + sri(bytes)), "Archive differs from the consumer test digest");
   return { path, bytes };
 }
 

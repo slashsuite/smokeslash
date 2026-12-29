@@ -1,12 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { z } from "zod";
@@ -20,27 +13,27 @@ const path = process.env.PATH?.split(delimiter)
 // Run Nx with the same Node runtime as Actions. Each child owns its Git history,
 // workspace root, caches and release writes. No registry or GitHub calls.
 function fixture(body: string) {
-  const cwd = mkdtempSync(join(tmpdir(), "release-"));
+  const cwd = fs.mkdtempSync(join(tmpdir(), "release-"));
   const env = { PATH: path, HOME: cwd, TMPDIR: cwd, NX_DAEMON: "false", GIT_CONFIG_NOSYSTEM: "1" };
   const run = (cmd: string, ...args: string[]) =>
     execFileSync(cmd, args, { cwd, env, encoding: "utf8" });
   for (const name of ["nx.json", "scripts/release.ts", "scripts/release-version-actions.ts"]) {
-    mkdirSync(dirname(join(cwd, name)), { recursive: true });
-    copyFileSync(join(root, name), join(cwd, name));
+    fs.mkdirSync(dirname(join(cwd, name)), { recursive: true });
+    fs.copyFileSync(join(root, name), join(cwd, name));
   }
-  mkdirSync(join(cwd, "node_modules"));
+  fs.mkdirSync(join(cwd, "node_modules"));
   for (const name of ["nx", "@nx", "@sigstore", "sigstore", "zod"])
-    symlinkSync(join(root, "node_modules", name), join(cwd, "node_modules", name));
-  mkdirSync(join(cwd, "apps/cli"), { recursive: true });
-  writeFileSync(
+    fs.symlinkSync(join(root, "node_modules", name), join(cwd, "node_modules", name));
+  fs.mkdirSync(join(cwd, "apps/cli"), { recursive: true });
+  fs.writeFileSync(
     join(cwd, "package.json"),
     JSON.stringify({ name: "fixture", private: true, type: "module", workspaces: ["apps/*"] }),
   );
-  writeFileSync(
+  fs.writeFileSync(
     join(cwd, "apps/cli/package.json"),
     JSON.stringify({ name: "@slashsuite/smokeslash", private: true, version: "0.1.0" }),
   );
-  writeFileSync(join(cwd, ".gitignore"), "node_modules/\n.nx/\n");
+  fs.writeFileSync(join(cwd, ".gitignore"), "node_modules/\n.nx/\n");
   run("git", "init", "-q", "-b", "main");
   run("git", "config", "user.email", "test@example.org");
   run("git", "config", "user.name", "Test");
@@ -92,6 +85,7 @@ const io = {
 
 test("Nx filters the archive, bumps zero-major releases and resolves the next tag over the private manifest", () => {
   const output = fixture(`
+    writeFileSync("bun.lock", '{"lockfileVersion":2,"workspaces":{"apps/web":{"name":"web"}},"packages":{}}');
     commit("feat(web)!: unrelated","apps/web/src/route.ts");
     commit("feat(api): unrelated","domains/greetings/api/src/index.ts");
     commit("fix(ui): unrelated","domains/greetings/ui/src/index.tsx");
@@ -229,7 +223,7 @@ function workflow(name: string) {
   });
   const job = z.looseObject({ if: z.string().optional(), steps: z.array(step).default([]) });
   const document = Bun.YAML.parse(
-    readFileSync(join(root, ".github/workflows", name + ".yml"), "utf8"),
+    fs.readFileSync(join(root, ".github/workflows", name + ".yml"), "utf8"),
   );
   return z
     .object({
@@ -242,7 +236,11 @@ function workflow(name: string) {
 test("only a serialized main push with a successful gate can publish", () => {
   const release = workflow("release");
   expect(release.on).toEqual({ push: { branches: ["main"] } });
-  expect(release.concurrency).toEqual({ group: "smokeslash-npm", "cancel-in-progress": false });
+  expect(release.concurrency).toEqual({
+    group: "smokeslash-npm",
+    queue: "max",
+    "cancel-in-progress": false,
+  });
   expect(release.jobs.gate).toEqual({
     uses: "./.github/workflows/ci.yml",
     steps: [],

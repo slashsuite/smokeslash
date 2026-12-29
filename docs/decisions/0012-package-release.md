@@ -17,7 +17,9 @@ Recheck the main head immediately before publication. A newer head includes the 
 commits. Once publication starts, finish recording its original SHA.
 
 Use Nx Release for one package. Filter its parsed commits by archive inputs before
-selecting the bump and rendering notes. The pinned Nx internal commit and semver
+selecting the bump and rendering notes. A lockfile-only commit counts as shared.
+For a mixed commit the other paths decide, so an unpackaged app dependency
+update and its lockfile change stay out of the release. The pinned Nx internal commit and semver
 helpers need the fixture tests on upgrades. The first range starts after
 `5178fa62158a0e5fae479fa939afa73e5ce3edd3`, the verified source of `0.1.0`.
 Pin its npm integrity and recognize the historical staging placeholder separately.
@@ -43,8 +45,9 @@ when npm has already accepted a version.
 A later run reconciles an interrupted publication before planning a new version.
 It verifies the registry integrity, downloaded bytes, signed provenance from the
 main release workflow and source SHA. It checks the expected bump for a missing
-tag or release and creates only the missing records. Conflicting versions, tags
-or evidence stop the run. Resolve access denials in repository or publisher
+tag or release and creates only the missing records. Check the full set of tag names
+against npm versions. Check the target SHA of the latest tag and, for recovery,
+the preceding tag against provenance. Conflicts stop the run. Resolve access denials in repository or publisher
 settings. Never move a tag, overwrite a version or substitute a long-lived token.
 
 To stop automatic publication, revert the automation through a pull request.

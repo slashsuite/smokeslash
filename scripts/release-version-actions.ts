@@ -66,21 +66,26 @@ const inputs = [
   "NOTICE",
   "tsconfig.base.json",
   "package.json",
-  "bun.lock",
   "bunfig.toml",
   ".tool-versions",
   ".node-version",
 ];
 
-function packaged(path: string) {
-  return inputs.some((input) => (input.endsWith("/") ? path.startsWith(input) : path === input));
+function packaged(files: string[]) {
+  // A lock refresh accompanying only an unpackaged workspace belongs to it.
+  // A standalone lock refresh is a shared build input.
+  const paths = files.filter((path) => path !== "bun.lock");
+  if (paths.length === 0) return files.includes("bun.lock");
+  return paths.some((path) =>
+    inputs.some((input) => (input.endsWith("/") ? path.startsWith(input) : path === input)),
+  );
 }
 
 type Point = typeof initial;
 export async function changes(base: Point, sha: string) {
   if (base.sha === sha) return undefined;
   const commits = parseCommits(await getGitDiff(base.sha, sha)).filter((commit) =>
-    commit.affectedFiles.some(packaged),
+    packaged(commit.affectedFiles),
   );
   const release = readNxJson().release;
   assert(release?.conventionalCommits && release.version);

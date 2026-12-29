@@ -9,6 +9,8 @@ permissions:
 
 concurrency:
   group: smokeslash-npm
+  # An old rerun must not evict a newer pending main push.
+  queue: max
   cancel-in-progress: false
 
 env:
