@@ -3,13 +3,15 @@ import { verifyDeployment } from "../src/verify/index.ts";
 import { event, fixture } from "./minerals.ts";
 test("concurrent manual and automatic notifications share a single claim across retries", async () => {
   const { host, runs, claims } = fixture();
+  const provision = vi.spyOn(host, "provision");
   const results = await Promise.all([
     verifyDeployment(event, host),
     verifyDeployment({ ...event }, host),
   ]);
   expect(results.map((r) => r.verdict).toSorted()).toEqual(["duplicate", "verified"]);
   expect(await verifyDeployment(event, host)).toMatchObject({ verdict: "duplicate", exitCode: 1 });
-  expect(runs).toHaveLength(1);
+  expect(provision).toHaveBeenCalledTimes(1);
+  expect(runs).toHaveLength(0);
   expect(claims.size).toBe(1);
 });
 
@@ -22,6 +24,7 @@ test("overlapping deployments keep their samples and captures away from UAT and 
     await journey(run, guard);
     if (++entered === 2) both.resolve();
     await both.promise;
+    expect(new Set(runs.map((r) => r.workspaceId)).size).toBe(2);
     expect([...bins.values()]).toEqual([["cobalt"], ["amber"], ["amber"]]);
     expect([...receipts.values()]).toEqual(runs.map((item) => [item.runId + ":amber"]));
     return true;
@@ -29,7 +32,7 @@ test("overlapping deployments keep their samples and captures away from UAT and 
   const results = await Promise.all(
     ["d1", "d2"].map((deploymentId) => verifyDeployment({ ...event, deploymentId }, host)),
   );
-  expect(new Set(runs.map((r) => r.workspaceId)).size).toBe(2);
+  expect(runs).toHaveLength(0);
   for (const result of results)
     expect(result).toMatchObject({
       verdict: "verified",
@@ -187,16 +190,27 @@ test("the host sweeps abandoned and retained samples independently of the worker
     expiresAt: Date.now() + 1000,
   } as const;
   await host.provision(abandoned);
-  host.explore = async () => false;
+  const explore = host.explore.bind(host);
+  host.explore = async (run, guard) => {
+    await explore(run, guard);
+    return false;
+  };
   await verifyDeployment(event, host);
   const failed = runs[1]!;
   expect((await host.inspect(failed)).active).toBe(false);
-  await sweep(abandoned.expiresAt);
+  sweep(abandoned.expiresAt);
   expect(bins.has("lost")).toBe(false);
   expect(bins.has(failed.workspaceId)).toBe(true);
-  await sweep(failed.expiresAt + 86400000);
+  sweep(failed.expiresAt + 86400000);
   expect([...bins]).toEqual([["uat", ["cobalt"]]]);
   expect(retention.size).toBe(0);
+  expect(await host.evidence(failed)).toMatchObject({
+    actions: 0,
+    properties: 0,
+    journeyCompleted: false,
+  });
+  expect(runs).toHaveLength(0);
+  expect((await verifyDeployment(event, host)).verdict).toBe("duplicate");
 });
 
 test.each(["uat", "other"])(

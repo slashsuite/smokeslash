@@ -12,21 +12,18 @@ export function fixture() {
   const runs: SmokeRun[] = [];
   const receipts = new Map<string, string[]>();
   const retention = new Map<string, number>();
-  const cleaned = new Set<string>();
   const actions = new Map<string, number>();
   const journeys = new Set<string>();
   const properties = new Set<string>();
 
-  // Reconstruct the expected inventory from the scenario log, including other active runs.
   function inventoryMatches() {
-    const active = runs.filter((run) => !cleaned.has(run.runId));
     if (
-      bins.size !== active.length + 1 ||
-      receipts.size !== active.length ||
+      bins.size !== runs.length + 1 ||
+      receipts.size !== runs.length ||
       bins.get("uat")?.join() !== "cobalt"
     )
       return false;
-    return active.every(({ runId, workspaceId }) => {
+    return runs.every(({ runId, workspaceId }) => {
       const samples = journeys.has(runId) ? ["amber"] : [];
       const captures = journeys.has(runId) ? [runId + ":amber"] : [];
       const count = actions.get(runId) ?? 0;
@@ -109,24 +106,27 @@ export function fixture() {
       }));
     },
     async cleanup(run) {
-      cleaned.add(run.runId);
-      receipts.delete(run.runId);
-      return bins.delete(run.workspaceId);
+      return remove(run);
     },
     async retain(run, deadline) {
       retention.set(run.runId, deadline);
     },
   };
-  async function sweep(now: number) {
-    await Promise.all(
-      runs.map(async (run) => {
-        const deadline = retention.get(run.runId) ?? run.expiresAt;
-        if (now >= deadline) {
-          await host.cleanup(run);
-          retention.delete(run.runId);
-        }
-      }),
-    );
+  function remove(run: SmokeRun) {
+    const index = runs.indexOf(run);
+    if (index < 0) return false;
+    runs.splice(index, 1);
+    actions.delete(run.runId);
+    properties.delete(run.runId);
+    journeys.delete(run.runId);
+    receipts.delete(run.runId);
+    retention.delete(run.runId);
+    return bins.delete(run.workspaceId);
+  }
+  function sweep(now: number) {
+    for (const run of runs.slice()) {
+      if (now >= (retention.get(run.runId) ?? run.expiresAt)) remove(run);
+    }
   }
   return { host, bins, receipts, runs, retention, claims, sweep, recordRuby };
 }
