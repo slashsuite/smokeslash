@@ -27,6 +27,7 @@ sessionContract(async (now, requests, pause) => {
   });
   return {
     store,
+    fixed: new MemoryStore(now),
     async recover() {
       const [row] = rows;
       if (!row) throw new Error("missing");

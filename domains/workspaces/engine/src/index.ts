@@ -105,6 +105,8 @@ export function service(config: Config) {
   id(application);
   const trusted = new WeakSet<Context>();
   const authorize = authorizer(config);
+  const currentGeneration = (r: RequestContext) =>
+    store.sessions ? store.sessions.current(r) : store.generation(r);
   async function enter(input: RequestContext, limit?: readonly string[]) {
     const r = requestOf(input);
     const issued = now();
@@ -114,8 +116,7 @@ export function service(config: Config) {
       roles.every((role) => current.includes(role)),
       "roles changed",
     );
-    const generation = await store.generation(r);
-    await store.sessions?.current(r);
+    const generation = await currentGeneration(r);
     const c = Object.freeze({
       ...r,
       ...(store.sessions ? { sessionBound: true as const } : {}),
@@ -139,8 +140,7 @@ export function service(config: Config) {
       c.roles.every((role) => roles.includes(role)),
       "roles changed",
     );
-    requireValid((await store.generation(c)) === c.generation, "generation changed");
-    await store.sessions?.current(c);
+    requireValid((await currentGeneration(c)) === c.generation, "generation changed");
     fresh(c);
     requireValid((issuedContexts.get(c) ?? 0) > now(), "expired attempt");
   }
@@ -162,7 +162,8 @@ export function service(config: Config) {
     async observe(c: Context, h: Hooks) {
       await check(c);
       h.status(c.scope);
-      h.trace(requestOf(c));
+      const { sessionId: _credential, ...trace } = requestOf(c);
+      h.trace(trace);
       h.metrics(c.scope.kind === "live");
     },
     async delivery(c: Context, h: Hooks, target?: string) {

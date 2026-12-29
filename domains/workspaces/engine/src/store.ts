@@ -28,7 +28,7 @@ export interface Persistence {
 }
 export type Replacement = RequestContext & Readonly<{ expires: number; generation: number }>;
 export interface SessionFence {
-  current(request: RequestContext): Result<void>;
+  current(request: RequestContext): Result<number>;
   replace(expected: Context, next: Replacement): Result<void>;
 }
 export interface WorkspaceStore extends Persistence {
@@ -48,7 +48,7 @@ export interface KeyPort {
 }
 export interface Hooks {
   status(scope: Scope): void;
-  trace(attributes: RequestContext): void;
+  trace(attributes: Omit<RequestContext, "sessionId">): void;
   metrics(includeBusiness: boolean): void;
   capture(context: Context, target: string): Result<boolean>;
 }
@@ -96,11 +96,13 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
   #records = new Map<string, string[]>();
   #claims = new Map<string, { signature: string; token: string; until: number; done: boolean }>();
   readonly sessions?: SessionFence;
-  #current?: (request: RequestContext) => void;
+  #current?: (request: RequestContext) => number;
   constructor(now = Date.now, fence?: (expected: RequestContext, next?: Replacement) => boolean) {
     if (fence) {
-      const current = (r: RequestContext) =>
+      const current = (r: RequestContext) => {
         requireValid(Object.is(fence(r), true), "stale session");
+        return this.generation(r);
+      };
       this.#current = current;
       this.sessions = {
         current,
@@ -175,8 +177,9 @@ export class MemoryStore implements WorkspaceStore, ReplayStore {
   }
   #key(c: Context) {
     requireValid((issuedContexts.get(c) ?? 0) > this.#now(), "unverified context");
-    requireValid(this.generation(c) === c.generation && c.expires > this.#now(), "stale context");
-    this.#current?.(c);
+    requireValid(!c.sessionBound || this.#current, "session fence required");
+    const generation = this.#current ? this.#current(c) : this.generation(c);
+    requireValid(generation === c.generation && c.expires > this.#now(), "stale context");
     return boundary(c);
   }
   write(c: Context, value: string, validUntil = c.expires) {

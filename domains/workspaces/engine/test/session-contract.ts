@@ -36,6 +36,7 @@ type Factory = (
   pause: () => Promise<void>,
 ) => Promise<{
   store: WorkspaceStore;
+  fixed: WorkspaceStore;
   recover: () => Promise<RequestContext>;
 }>;
 
@@ -51,7 +52,7 @@ async function setup(factory: Factory) {
   const now = () => time;
   const entered = barrier();
   const release = barrier();
-  const { store, recover } = await factory(now, requests, async () => {
+  const { store, fixed, recover } = await factory(now, requests, async () => {
     entered.resolve();
     await release.promise;
   });
@@ -88,6 +89,7 @@ async function setup(factory: Factory) {
     api,
     worker: make("worker"),
     store,
+    fixed,
     recover,
     entered,
     release,
@@ -96,6 +98,35 @@ async function setup(factory: Factory) {
 }
 
 export function sessionContract(factory: Factory) {
+  test("direct persistence cannot downgrade a bound context after a switch", async () => {
+    const { api, fixed } = await setup(factory);
+    const c = await api.enter(first);
+    const next = await api.enter(await api.switchTo(c, uat));
+    await expect(async () => fixed.write(c, "late", c.expires)).rejects.toThrow(
+      "session fence required",
+    );
+    await expect(async () => fixed.list(c)).rejects.toThrow("session fence required");
+    const traces: unknown[] = [];
+    await api.observe(next, {
+      status: () => {},
+      metrics: () => {},
+      capture: () => true,
+      trace: (t) => traces.push(t),
+    });
+    expect(traces).toHaveLength(1);
+    expect(traces[0]).not.toHaveProperty("sessionId");
+    expect(JSON.stringify(traces)).not.toContain(next.sessionId);
+  });
+  test("expiry during a paused write rolls it back", async () => {
+    const { api, entered, release, advance } = await setup(factory);
+    const c = await api.enter(await api.switchTo(await api.enter(first), uat));
+    const pending = api.write(c, "paused");
+    await Promise.race([entered.promise, pending])
+      .then(() => advance(60000))
+      .finally(release.resolve);
+    await expect(pending).rejects.toThrow("stale session");
+    expect(await api.list(await api.enter(shared))).toEqual([]);
+  });
   test("one replacement wins, fences a pending write and invalidates only that session", async () => {
     const { api, worker, entered, release, recover, advance } = await setup(factory);
     const c = await api.enter(first);

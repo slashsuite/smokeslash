@@ -104,3 +104,26 @@ test("preview and release change visibility alone, with safe defaults and fresh 
   expect(await api.list(c)).toEqual(["synthetic"]);
   await expect(api.enabled(c, "pending")).rejects.toThrow("membership");
 });
+
+test("revocation while checking the session defeats a pending true result", async () => {
+  let revoke = false;
+  const store = new MemoryStore(Date.now, () => {
+    if (revoke) store.membership(preview, preview.actor, false);
+    return true;
+  });
+  store.create(preview);
+  store.membership(preview, preview.actor, true);
+  const api = service({
+    ...config(store),
+    features: {
+      keys: ["beta"],
+      client: {
+        async getBooleanValue() {
+          revoke = true;
+          return true;
+        },
+      },
+    },
+  });
+  await expect(api.enabled(await api.enter(preview), "beta")).rejects.toThrow("membership");
+});

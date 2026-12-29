@@ -148,6 +148,7 @@ function scoped(options: Options) {
       return await db.transaction(async (tx) => {
         if (c) {
           assertIssued(c);
+          if (c.sessionBound && !fence) throw new Error("session fence required");
           await stamp(tx, c);
         }
         const { generation, key, deadline } = await membership(tx, r, checkTime);
@@ -177,7 +178,12 @@ function scoped(options: Options) {
     );
   }
   const sessions = fence && {
-    current: (r: RequestContext) => db.transaction((tx) => verify(tx, r), isolation),
+    current: (r: RequestContext) =>
+      checked(r, async (tx, generation, check) => {
+        await verify(tx, r);
+        await check();
+        return generation;
+      }),
     replace: (c: Context, next: Replacement) =>
       checked(
         c,

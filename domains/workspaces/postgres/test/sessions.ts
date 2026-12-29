@@ -56,6 +56,7 @@ export function testSessions(
       });
       return {
         store,
+        fixed: postgresStore({ db: pool, admin, records, now }),
         async recover() {
           const [row] = await owner<
             { credential: string; scope: string }[]

@@ -40,6 +40,11 @@ Every API and worker must configure the same authority and session fence.
 A switchable service rejects a store without `sessions.current` and
 `sessions.replace`. The store must also fence every protected read and write.
 The engine cannot verify the transaction behavior of a host callback.
+`current(request)` must return the membership generation under the same
+serialization boundary as the session check, including zero for Live.
+Bound contexts cannot be used with unfenced stores. Never use the internal
+session ID as a standalone browser bearer token. The trace hook omits it.
+Signed envelopes and trusted capture callbacks still carry private context.
 
 - Verify the exact version, actor, application, tenant, scope, active identity,
   current permissions and expiry against trusted state. Use the authoritative
