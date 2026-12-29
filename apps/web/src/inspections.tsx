@@ -93,16 +93,28 @@ function useInspections() {
   const channel = useRef<BroadcastChannel | null>(null);
   const busy = useRef(false);
   const navigate = useNavigate();
-  const refresh = useCallback(async (action = "current") => {
-    if (action === "login") fail(false);
-    const ticket = ++generation.current;
-    show("pending");
-    const next = await read(action).catch(() => "offline" as const);
-    if (ticket !== generation.current) return;
-    if (typeof next === "object") edit((old) => (old?.form === next.form ? old : undefined));
-    else if (next === "signedOut") edit(undefined);
-    show(next);
-  }, []);
+  const previous = useRef<string>(undefined);
+  const notified = useRef(false);
+  const refresh = useCallback(
+    async (action = "current") => {
+      if (action === "login") fail(false);
+      const ticket = ++generation.current;
+      show("pending");
+      const next = await read(action).catch(() => "offline" as const);
+      if (ticket !== generation.current) return;
+      if (typeof next === "object") {
+        if (notified.current || (previous.current && previous.current !== next.form)) {
+          await navigate({ to: "/workspaces", replace: true });
+          if (ticket !== generation.current) return;
+        }
+        notified.current = false;
+        previous.current = next.form;
+        edit((old) => (old?.form === next.form ? old : undefined));
+      } else if (next === "signedOut") edit(undefined);
+      show(next);
+    },
+    [navigate],
+  );
   useEffect(() => {
     const events = new BroadcastChannel("inspections");
     channel.current = events;
@@ -115,7 +127,10 @@ function useInspections() {
     function restore(event: PageTransitionEvent) {
       if (event.persisted) check();
     }
-    events.addEventListener("message", check);
+    events.addEventListener("message", () => {
+      notified.current = true;
+      check();
+    });
     window.addEventListener("pageshow", restore);
     window.addEventListener("popstate", check);
     check();
@@ -142,7 +157,7 @@ function useInspections() {
     }
     if (change.action === "switch") {
       channel.current?.postMessage("refresh");
-      await navigate({ to: "/workspaces", replace: true });
+      notified.current = true;
     }
     busy.current = false;
     await refresh();

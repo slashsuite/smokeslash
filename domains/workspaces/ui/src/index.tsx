@@ -249,6 +249,7 @@ function Actions({
                 ? "Changes will affect live records and messages may be sent."
                 : "You will work with test records. No records will be copied."}
               {unsaved && " Unsaved changes will be discarded."}
+              {" Any unsaved changes in other tabs for this session will be discarded."}
             </>
           }
           confirm={target.kind === "live" ? "Switch to Live" : "Switch workspace"}
