@@ -62,7 +62,7 @@ afterAll(async () => {
   await root.close();
 });
 beforeEach(async () => {
-  await owner`truncate host_sessions,notes,smokeslash_workspace,smokeslash_member`;
+  await owner`truncate notes,smokeslash_workspace,smokeslash_member`;
 });
 type Records = Parameters<typeof postgresStore>[0]["records"];
 const records: Records = {
@@ -110,8 +110,8 @@ async function fixture(db = pool, callbacks = records) {
   await store.create(uat);
   await store.create(smoke, Date.now() + 60000);
   await Promise.all([uat, smoke].map(async (t) => store.membership(t, t.actor, true)));
-  const inputs = [live, { ...live, tenant: "west" }, uat, smoke];
-  const contexts = await Promise.all(inputs.map(api.enter));
+  const west = { ...live, tenant: "west" };
+  const contexts = await Promise.all([live, west, uat, smoke].map(api.enter));
   return { api, store, contexts, c: await api.enter(uat) };
 }
 function isolated(rows: readonly string[], expected: string) {
@@ -213,9 +213,10 @@ test("close waits for the writer and fences later work", async () => {
     },
   });
   const writing = store.write(c, "first", c.expires);
-  await entered.promise;
-  const closing = store.close(uat);
+  let closing;
   try {
+    await Promise.race([entered.promise, writing]);
+    closing = store.close(uat);
     await blocked(manager);
   } finally {
     resume.resolve();

@@ -121,9 +121,9 @@ export function sessionContract(factory: Factory) {
     const envelope = await api.send(c, job);
     const retry = () => worker.receive(envelope, route, async (ctx) => worker.write(ctx, "retry"));
     const pending = api.write(c, "paused");
-    await entered.promise;
-    const races = await Promise.allSettled([api.switchTo(c, uat), api.switchTo(form, uat)]);
-    release.resolve();
+    const races = await Promise.race([entered.promise, pending])
+      .then(() => Promise.allSettled([api.switchTo(c, uat), api.switchTo(form, uat)]))
+      .finally(release.resolve);
     await expect(pending).rejects.toThrow("stale session");
     expect(races.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     await expect(api.write(form, "form")).rejects.toThrow("stale session");
@@ -145,6 +145,18 @@ export function sessionContract(factory: Factory) {
     await expect(api.check(next)).rejects.toThrow("stale session");
     await expect(api.switchTo(next, live)).rejects.toThrow("stale session");
   });
+  test("a UAT switch fences a paused insert with unchanged membership", async () => {
+    const { api, entered, release } = await setup(factory);
+    const c = await api.enter(preview);
+    const pending = api.write(c, "paused");
+    const next = await Promise.race([entered.promise, pending])
+      .then(() => api.switchTo(c, live))
+      .finally(release.resolve);
+    await expect(pending).rejects.toThrow("stale session");
+    expect(await api.list(await api.enter(shared))).toEqual([]);
+    expect(await api.list(await api.enter(next))).toEqual([]);
+    await assertNoEffects(api, c, /stale session/);
+  });
   test("revocation and regrant do not revive a failed attempt", async () => {
     const { api, worker, store, advance } = await setup(factory);
     const c = await api.enter(preview);
@@ -157,6 +169,7 @@ export function sessionContract(factory: Factory) {
     await store.membership(preview, "pat", false);
     await expect(api.check(c)).rejects.toThrow("membership");
     await store.membership(preview, "pat", true);
+    await assertNoEffects(api, c, /generation/);
     advance(30001);
     await expect(
       worker.receive(envelope, route, (ctx) => worker.write(ctx, "retry")),
@@ -228,4 +241,23 @@ async function exercisePaths(
   expect(new Set(events)).toEqual(new Set(contexts.map(key)));
   expect(captures).toHaveLength(contexts.length - 1);
   expect(new Set(captures)).toEqual(new Set(contexts.slice(1).map(key)));
+}
+
+async function assertNoEffects(api: ReturnType<typeof service>, c: Context, reason: RegExp) {
+  const effects: string[] = [];
+  const hooks: Hooks = {
+    status: () => effects.push("status"),
+    trace: () => effects.push("trace"),
+    metrics: () => effects.push("metric"),
+    capture: () => {
+      effects.push("capture");
+      return true;
+    },
+  };
+  await expect(api.current(c)).rejects.toThrow(reason);
+  await expect(api.list(c)).rejects.toThrow(reason);
+  await expect(api.send(c, job)).rejects.toThrow(reason);
+  await expect(api.observe(c, hooks)).rejects.toThrow(reason);
+  await expect(api.delivery(c, hooks, "fake")).rejects.toThrow(reason);
+  expect(effects).toEqual([]);
 }
