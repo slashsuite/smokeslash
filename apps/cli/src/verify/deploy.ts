@@ -153,7 +153,7 @@ function createGuard(host: DeploymentHost, scope: SmokeRun) {
       active = undefined;
     }
   }
-  return perform;
+  return { perform, intact: () => !broken };
 }
 
 function coverage(scope: SmokeRun, proof: SmokeProof) {
@@ -203,7 +203,7 @@ type Progress = {
 
 async function exercise(host: DeploymentHost, scope: SmokeRun, progress: Progress) {
   await host.provision(scope);
-  const perform = createGuard(host, scope);
+  const { perform, intact } = createGuard(host, scope);
   progress.phase = "journey";
   await perform(host.journey.bind(host), "journey");
   progress.phase = "bombadil";
@@ -219,7 +219,7 @@ async function exercise(host: DeploymentHost, scope: SmokeRun, progress: Progres
   progress.phase = "cleanup";
   await perform(host.cleanup.bind(host), "cleanup");
   progress.report = (await checks.finish()).report;
-  requireTrue(complete(progress.report, CHECK_IDS) && Date.now() < scope.expiresAt);
+  requireTrue(intact() && complete(progress.report, CHECK_IDS) && Date.now() < scope.expiresAt);
   progress.phase = "complete";
 }
 

@@ -100,3 +100,23 @@ test("exploration performed during the journey cannot cover skipped Bombadil wor
   };
   expect((await verifyDeployment(event, host)).exitCode).toBe(1);
 });
+
+test("a rejected guard during the final ownership check blocks verification", async () => {
+  const { host } = fixture();
+  const cleanup = host.cleanup.bind(host);
+  const checks = host.checks.bind(host);
+  let late: (() => Promise<void>) | undefined;
+  host.cleanup = (run, guard) => {
+    late = () => guard(run, "cleanup").catch(() => undefined);
+    return cleanup(run, guard);
+  };
+  host.checks = (run) =>
+    checks(run).map((adapter) => ({
+      ...adapter,
+      run: async () => {
+        await late?.();
+        return adapter.run();
+      },
+    }));
+  expect((await verifyDeployment(event, host)).exitCode).toBe(1);
+});
