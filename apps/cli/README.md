@@ -30,14 +30,32 @@ Use the same workspace store for the sender and capture services. Sign the paylo
 
 ## PostgreSQL 18
 
-Install `bun add drizzle-orm@0.45.4` (peer range ^0.45.4). Apply the following SQL once through your migration system before using `postgresStore` from `@slashsuite/smokeslash/workspaces/postgres`.
+Install `bun add drizzle-orm@0.45.4` (peer range ^0.45.4). Apply the following SQL once through your migration system before using the PostgreSQL adapter.
 
 ```ts
 const asset = import.meta.resolve("@slashsuite/smokeslash/workspaces/postgres/lifecycle.sql");
 const sql = await Bun.file(new URL(asset)).text();
 ```
 
-Supply separate Bun SQL Drizzle pools for application and administrative access, a trusted search path and transaction-scoped record callbacks. Configure row security, grants and replay storage separately. See the [adapter guide](https://github.com/slashsuite/smokeslash/blob/main/domains/workspaces/postgres/README.md). Drizzle's declarations reference optional drivers such as Gel. Hosts without those drivers may need skipLibCheck for this adapter.
+For application queries use only the Bun SQL Drizzle application pool. The host supplies an authenticated server request, identity authority, session fence and Drizzle table.
+
+```ts
+import { contextIssuer } from "@slashsuite/smokeslash/workspaces";
+import { postgresRuntime } from "@slashsuite/smokeslash/workspaces/postgres";
+
+const store = postgresRuntime({ db, sessionFence });
+const issuer = contextIssuer({ application: "books", identity, store });
+const context = await issuer.enter(request);
+if (!context.roles.includes("editor")) throw new Error("forbidden");
+const rows = await store.withScope(context, async (tx) => {
+  await tx.insert(notes).values({ body: "draft" });
+  return tx.select().from(notes);
+});
+```
+
+Resolve scope on the server. Verify identity and roles on each request. Keep the original issued object and its database together. The host fence must lock and validate the exact active session and permissions through commit. Only true succeeds. Fixed hosts that pin scope in identity authorization may omit the fence. Use trusted server callbacks, await all queries on `tx` and defer external effects until commit. Never change settings or end the transaction yourself.
+
+Use a trusted search path. The migration owner must force RLS on protected tables. Grant a non-owner role CONNECT, schema USAGE, SELECT on smokeslash_workspace and smokeslash_member, UPDATE(lock_token) on smokeslash_workspace for row locks and only necessary host data access. Prevent role escalation and RLS bypass. Runtime expiry rolls back. Keep `postgresStore`, its record callbacks and separate admin pool in the lifecycle process for expiry and cleanup. See the [adapter guide](https://github.com/slashsuite/smokeslash/blob/main/domains/workspaces/postgres/README.md). Drizzle's declarations reference optional drivers such as Gel. Hosts without those drivers may need skipLibCheck for this adapter.
 
 ## Read-only React status
 

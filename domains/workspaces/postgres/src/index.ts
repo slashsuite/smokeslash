@@ -12,11 +12,13 @@ export { scopePolicy } from "./policy.ts";
 
 type Tx = Parameters<Parameters<BunSQLDatabase["transaction"]>[0]>[0];
 type Target = Parameters<WorkspaceStore["create"]>[0];
-type Options = {
+type RuntimeOptions = {
   db: BunSQLDatabase;
-  admin: BunSQLDatabase;
   now?: () => number;
   sessionFence?: (tx: Tx, expected: RequestContext, next?: Replacement) => Promise<boolean>;
+};
+type Options = RuntimeOptions & {
+  admin: BunSQLDatabase;
   records: {
     insert(tx: Tx, c: Context, value: string): Promise<void>;
     select(tx: Tx, c: Context): Promise<readonly string[]>;
@@ -74,7 +76,7 @@ function open(state: string) {
   if (state !== "open") throw new Error("inactive workspace");
 }
 const isolation = { isolationLevel: "read committed" } as const;
-function lifecycle({ admin, now }: Options) {
+function timing(now?: () => number) {
   const clock = () =>
     now ? sql`${now()}::bigint` : sql`extract(epoch from clock_timestamp())*1000`;
   async function checkTime(
@@ -91,6 +93,10 @@ function lifecycle({ admin, now }: Options) {
     if (time?.late) throw new Error("expired attempt");
     if (c) assertIssued(c);
   }
+  return { clock, checkTime };
+}
+function lifecycle({ admin, now }: Options) {
+  const { clock } = timing(now);
   async function manage<T>(key: string, fn: (tx: Tx, state: string) => Promise<T>) {
     const result = await admin.transaction(async (tx) => {
       const { state, deadline } = await lock(tx, key, true);
@@ -107,12 +113,12 @@ function lifecycle({ admin, now }: Options) {
       return admin.transaction(async (tx) => fn(tx, (await lock(tx, key, true)).state), isolation);
     return result.value;
   }
-  return { clock, checkTime, manage };
+  return { clock, manage };
 }
 async function membership(
   tx: Tx,
   r: RequestContext,
-  checkTime: ReturnType<typeof lifecycle>["checkTime"],
+  checkTime: ReturnType<typeof timing>["checkTime"],
 ) {
   let generation = 0,
     key = "";
@@ -131,10 +137,11 @@ async function membership(
   }
   return { generation, key, deadline };
 }
-function scoped(options: Options) {
-  const { db } = options;
-  const { checkTime, manage } = lifecycle(options);
-  const fence = options.sessionFence;
+function scoped(
+  { db, now, sessionFence: fence }: RuntimeOptions,
+  onDue?: (key: string) => Promise<void>,
+) {
+  const { checkTime } = timing(now);
   async function verify(tx: Tx, r: RequestContext, next?: Replacement) {
     if (!fence || !Object.is(await fence(tx, r, next), true)) throw new Error("stale session");
   }
@@ -157,7 +164,7 @@ function scoped(options: Options) {
         return fn(tx, generation, check);
       }, isolation);
     } catch (e) {
-      if (e instanceof Due) await manage(e.key, async () => {});
+      if (e instanceof Due) await onDue?.(e.key);
       throw e;
     }
   }
@@ -201,12 +208,22 @@ function scoped(options: Options) {
         c,
       ),
   };
-  return { checked, withScope, sessions };
+  const generation = (r: RequestContext) =>
+    r.scope.kind === "live" ? 0 : checked(r, async (_tx, current) => current);
+  return { generation, withScope, sessions };
+}
+export function postgresRuntime(options: RuntimeOptions) {
+  const { generation, withScope, sessions } = scoped(options);
+  return {
+    generation,
+    ...(sessions ? { sessions: { current: sessions.current } } : {}),
+    withScope: <T>(c: Context, fn: (tx: Tx) => Promise<T>) => withScope(c, fn),
+  };
 }
 export function postgresStore(options: Options): WorkspaceStore {
   const { admin, records } = options;
   const { clock, manage } = lifecycle(options);
-  const { checked, withScope, sessions } = scoped(options);
+  const { generation, withScope, sessions } = scoped(options, (key) => manage(key, async () => {}));
   return {
     ...(sessions ? { sessions } : {}),
     async create(t, expires) {
@@ -247,8 +264,7 @@ export function postgresStore(options: Options): WorkspaceStore {
         if (state !== "expired") throw new Error("expiry not due");
       });
     },
-    generation: (r) =>
-      r.scope.kind === "live" ? 0 : checked(r, async (_tx, generation) => generation),
+    generation,
     write: (c, value, until) => withScope(c, (tx) => records.insert(tx, c, value), until),
     list: (c) => withScope(c, (tx) => records.select(tx, c)),
     async cleanup(t, limit) {

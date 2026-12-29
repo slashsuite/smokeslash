@@ -9,7 +9,7 @@ parts a feature needs. The first example is `domains/greetings/`.
 - `capture-api` in `domains/capture/api` implements offline capture providers on `capture-engine` (Gmail `users.messages.send`, Calendar event `create`, `update`, and `cancel`, WhatsApp text, template and media sends) and exposes an in-process HTTP fake with synthetic credentials.
 - `capture-engine` in `domains/capture/engine` uses `workspaces-engine` for signed non-live intake and inspection. Providers run in process. See [decision 0004](docs/decisions/0004-capture.md).
 - `workspace-example` in `apps/workspace-example` uses `workspaces-engine` in `domains/workspaces/engine` for shared notes. The engine depends only on Web APIs.
-- `workspaces-postgres` in `domains/workspaces/postgres` implements the engine store with Drizzle and Bun SQL. Hosts supply record callbacks and own migrations. See [decision 0003](docs/decisions/0003-postgres.md).
+- `workspaces-postgres` in `domains/workspaces/postgres` implements the engine store with Drizzle and Bun SQL. Hosts own migrations. The [full store](docs/decisions/0003-postgres.md) takes record callbacks and a separate admin pool. The [application adapter](docs/decisions/0011-runtime-transactions.md) supplies membership and session checks to the engine issuer and runs typed Drizzle transactions with only the application pool.
 - `web` uses `workspaces-ui` in `domains/workspaces/ui` for the /workspaces sample. The UI takes plain state and depends on React and UISlash, with no engine or server imports.
 - The local web fixture uses `workspaces-engine` in Vite middleware for synthetic staff sessions. See [decision 0010](docs/decisions/0010-staff-menu.md).
 

@@ -1,45 +1,92 @@
 import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { postgresStore } from "@slashsuite/smokeslash/workspaces/postgres";
+import { pgTable, text } from "drizzle-orm/pg-core";
+import { contextIssuer } from "@slashsuite/smokeslash/workspaces";
+import { postgresRuntime, scopePolicy } from "@slashsuite/smokeslash/workspaces/postgres";
 import assert from "node:assert/strict";
-const url = process.env.SMOKESLASH_TEST_DATABASE_URL;
-assert(url);
-const client = new SQL(url, { max: 1 });
-try {
-  const schema = "pack_" + crypto.randomUUID().replaceAll("-", "");
-  await client.unsafe("CREATE SCHEMA " + schema);
+
+const request = {
+  application: "app",
+  tenant: "one",
+  scope: { kind: "uat", workspaceId: "box" },
+  actor: "amy",
+  sessionId: "session",
+  requestId: "request",
+} as const;
+
+async function application(url: string) {
+  assert.equal(process.env.SMOKESLASH_TEST_DATABASE_URL, undefined);
+  const client = new SQL(url, { max: 1 });
   try {
-    await client.unsafe("SET search_path TO " + schema);
-    await client
-      .unsafe(
-        await Bun.file(
-          new URL(import.meta.resolve("@slashsuite/smokeslash/workspaces/postgres/lifecycle.sql")),
-        ).text(),
-      )
-      .simple();
-    const db = drizzle(client);
-    const store = postgresStore({
-      db,
-      admin: db,
-      records: {
-        async insert() {},
-        async select() {
-          return [];
-        },
-        async remove() {
-          return { deleted: 0, done: true };
-        },
-      },
-    });
-    await store.create({
+    const [login] = await client`select current_user as role`;
+    assert.equal(login.role, new URL(url).username);
+    const store = postgresRuntime({ db: drizzle(client) });
+    const issuer = contextIssuer({
       application: "app",
-      tenant: "one",
-      scope: { kind: "uat", workspaceId: "box" },
+      identity: { authorize: r => r.actor === "amy" ? ["editor"] : null },
+      store,
     });
-    assert.equal((await client`select * from smokeslash_workspace`).length, 1);
+    const context = await issuer.enter(request);
+    assert.equal(context.generation, 2);
+    const notes = pgTable("notes", { body: text().notNull() });
+    const result: { body: string }[] = await store.withScope(context, async tx => {
+      await tx.insert(notes).values({ body: "hello" });
+      return tx.select().from(notes);
+    });
+    assert.deepEqual(result, [{ body: "hello" }]);
+    assert.equal((await client`select * from notes`).length, 0);
   } finally {
-    await client.unsafe("DROP SCHEMA " + schema + " CASCADE");
+    await client.close();
   }
-} finally {
-  await client.close();
+}
+
+async function setup(url: string) {
+  const owner = new SQL(url, { max: 1 });
+  const name = "pack_" + crypto.randomUUID().replaceAll("-", "");
+  const password = crypto.randomUUID();
+  try {
+    await owner.unsafe(`create role ${name} login password '${password}' nosuperuser nobypassrls`);
+    try {
+      await owner.unsafe("create schema " + name);
+      await owner.unsafe("set search_path to " + name);
+      const asset = import.meta.resolve("@slashsuite/smokeslash/workspaces/postgres/lifecycle.sql");
+      await owner.unsafe(await Bun.file(new URL(asset)).text()).simple();
+      await owner.unsafe(`
+        create table notes(body text not null, application text, tenant text,
+          scope_kind text, workspace_id text, run_id text);
+        ${scopePolicy("notes")}
+        alter role ${name} set search_path to ${name};
+        grant usage on schema ${name} to ${name};
+        grant select on smokeslash_workspace,smokeslash_member to ${name};
+        grant update(lock_token) on smokeslash_workspace to ${name};
+        grant select,insert on notes to ${name};
+      `).simple();
+      const key = JSON.stringify(["app", "one", "uat", "box", ""]);
+      await owner`insert into smokeslash_workspace(boundary,generation) values (${key},2)`;
+      await owner`insert into smokeslash_member values (${key},'amy',2)`;
+      const app = new URL(url);
+      app.username = name;
+      app.password = password;
+      const child = Bun.spawn([process.execPath, import.meta.path, "--application"], {
+        env: { SMOKESLASH_PACK_APP_URL: app.href },
+        stderr: "inherit",
+      });
+      assert.equal(await child.exited, 0);
+      const [note] = await owner`select workspace_id from notes`;
+      assert.equal(note.workspace_id, "box");
+    } finally {
+      await owner.unsafe("drop schema if exists " + name + " cascade");
+      await owner.unsafe("drop role " + name);
+    }
+  } finally {
+    await owner.close();
+  }
+}
+
+if (process.argv[2] === "--application") {
+  assert(process.env.SMOKESLASH_PACK_APP_URL);
+  await application(process.env.SMOKESLASH_PACK_APP_URL);
+} else {
+  assert(process.env.SMOKESLASH_TEST_DATABASE_URL);
+  await setup(process.env.SMOKESLASH_TEST_DATABASE_URL);
 }

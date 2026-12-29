@@ -5,6 +5,8 @@ PR that implements it. Update [the project map](../../ARCHITECTURE.md) when a
 boundary changes. Use the next number in `NNNN-short-title.md`. If a decision
 changes, link the old and new records and mark the old one superseded.
 
+- [0011 Scoped application transactions](0011-runtime-transactions.md) extends [0003 PostgreSQL workspace isolation](0003-postgres.md) and [0009 Server sessions](0009-sessions.md).
+
 ## Record format
 
 ```markdown
