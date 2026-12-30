@@ -101,6 +101,21 @@
         "vitest": "catalog:",
       },
     },
+    "domains/capture/postgres": {
+      "name": "@slashsuite/smokeslash-capture-postgres",
+      "version": "0.0.0",
+      "dependencies": {
+        "@slashsuite/smokeslash-capture": "workspace:*",
+        "@slashsuite/smokeslash-workspaces": "workspace:*",
+        "@slashsuite/smokeslash-workspaces-postgres": "workspace:*",
+        "drizzle-orm": "0.45.4",
+      },
+      "devDependencies": {
+        "@slashsuite/smokeslash-capture-api": "workspace:*",
+        "@types/bun": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "domains/greetings/api": {
       "name": "@slashsuite/smokeslash-greetings-api",
       "version": "0.0.0",
@@ -805,6 +820,8 @@
     "@slashsuite/smokeslash-capture": ["@slashsuite/smokeslash-capture@workspace:domains/capture/engine"],
 
     "@slashsuite/smokeslash-capture-api": ["@slashsuite/smokeslash-capture-api@workspace:domains/capture/api"],
+
+    "@slashsuite/smokeslash-capture-postgres": ["@slashsuite/smokeslash-capture-postgres@workspace:domains/capture/postgres"],
 
     "@slashsuite/smokeslash-greetings": ["@slashsuite/smokeslash-greetings@workspace:domains/greetings/engine"],
 

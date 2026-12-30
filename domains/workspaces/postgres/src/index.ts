@@ -217,7 +217,7 @@ export function postgresRuntime(options: RuntimeOptions) {
   return {
     generation,
     ...(sessions ? { sessions: { current: sessions.current } } : {}),
-    withScope: <T>(c: Context, fn: (tx: Tx) => Promise<T>) => withScope(c, fn),
+    withScope,
   };
 }
 export function postgresStore(options: Options): WorkspaceStore {

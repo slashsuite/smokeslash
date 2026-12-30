@@ -27,6 +27,7 @@ toolchain, so moon never downloads Bun or runs `bun install`. Keep it that way (
 | --- | --- | --- |
 | `capture-api` | `domains/capture/api` | Offline Gmail, Calendar and WhatsApp providers and HTTP fake |
 | `capture-engine` | `domains/capture/engine` | Signed non-live request capture |
+| `capture-postgres` | `domains/capture/postgres` | Shared PostgreSQL log for non-live capture |
 | `workspaces-engine` | `domains/workspaces/engine` | Verified execution context |
 | `workspaces-postgres` | `domains/workspaces/postgres` | Bun SQL and Drizzle workspace store |
 | `workspaces-ui` | `domains/workspaces/ui` | Read-only React environment status |
