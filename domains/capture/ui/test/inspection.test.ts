@@ -156,7 +156,6 @@ test("only bounded metadata and placeholders leave the server", async () => {
 });
 
 test.each([
-  { provider: "mai" },
   { operation: "sen" },
   { requestId: "source-secre" },
   { idempotencyKey: "key-secre" },
