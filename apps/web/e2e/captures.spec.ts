@@ -205,3 +205,37 @@ test("a missing session removes a previously revealed link", async ({ page, cont
   await expect(row(page)).toHaveCount(0);
   expect(await page.content()).not.toMatch(hidden);
 });
+
+test("a delayed search cannot overwrite a replacement session", async ({ page, context }) => {
+  await signIn(page);
+  const tab = await context.newPage();
+  await tab.goto("/captures");
+  await expect(row(tab)).toBeVisible();
+  const release = Promise.withResolvers<void>();
+  const received = Promise.withResolvers<void>();
+  await page.route("**/__captures", async (route) => {
+    if (!route.request().postData()?.includes('"gmail"')) return route.continue();
+    const response = await route.fetch();
+    expect(await response.text()).not.toContain("calendar");
+    received.resolve();
+    await release.promise;
+    return route.fulfill({ response });
+  });
+  const field = page.getByRole("textbox", { name: "Provider" });
+  await field.fill("gmail");
+  await field.press("Enter");
+  await received.promise;
+  await expect(page.getByRole("status")).toContainText("Finding captures");
+  await tab.getByRole("button", { name: "Sign out" }).click();
+  await expect(start(page)).toBeVisible();
+  await start(tab).click();
+  await expect(page.getByRole("status")).toContainText("Captures found · 2");
+  const finished = page.waitForEvent(
+    "requestfinished",
+    (r) => r.postData()?.includes('"gmail"') === true,
+  );
+  release.resolve();
+  await finished;
+  await expect(field).toHaveValue("");
+  await expect(page.getByRole("button", { name: /calendar · create/ })).toBeVisible();
+});

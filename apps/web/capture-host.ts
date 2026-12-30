@@ -42,6 +42,10 @@ function action(input: unknown) {
 }
 
 export async function captureHost(server: { middlewares: Connect.Server }) {
+  // The capture engine uses Uint8Array.toHex, which Node 24 lacks.
+  if (!("toHex" in Uint8Array.prototype)) {
+    await import(import.meta.resolve("core-js/actual/typed-array/to-hex.js"));
+  }
   const {
     module: { fixture },
   } = await runnerImport<Fixtures>("./capture-fixtures.ts", {
