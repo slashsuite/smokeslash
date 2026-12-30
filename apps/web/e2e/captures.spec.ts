@@ -97,12 +97,7 @@ test("an inspector traces a delivery and reads one original at a time", async ({
 
 test("an inspector finds the same delivery by each exact filter", async ({ page }) => {
   await signIn(page);
-  for (const [label, value] of [
-    ["Provider", "gmail"],
-    ["Operation", "send"],
-    ["Request ID", "dock-7"],
-    ["Idempotency key", "notice-7"],
-  ] as const) {
+  async function find(label: string, value: string) {
     await test.step(`only the full ${label} finds the mail capture`, async () => {
       const field = page.getByRole("textbox", { name: label });
       await field.fill(value.slice(0, -1));
@@ -120,6 +115,10 @@ test("an inspector finds the same delivery by each exact filter", async ({ page 
       await expect(field).toHaveValue("");
     });
   }
+  await find("Provider", "gmail");
+  await find("Operation", "send");
+  await find("Request ID", "dock-7");
+  await find("Idempotency key", "notice-7");
 });
 
 test("only same-origin private POST requests can inspect the sample", async ({ page, baseURL }) => {
