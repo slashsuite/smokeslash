@@ -1,0 +1,19 @@
+{
+  "name": "@slashsuite/smokeslash-capture-postgres",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@slashsuite/smokeslash-capture": "workspace:*",
+    "@slashsuite/smokeslash-workspaces": "workspace:*",
+    "@slashsuite/smokeslash-workspaces-postgres": "workspace:*",
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "@slashsuite/smokeslash-capture-api": "workspace:*",
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  }
+}
