@@ -95,21 +95,19 @@ test("an inspector traces a delivery and reads one original at a time", async ({
   });
 });
 
-for (const [label, value] of [
-  ["Provider", "gmail"],
-  ["Operation", "send"],
-  ["Request ID", "dock-7"],
-  ["Idempotency key", "notice-7"],
-] as const) {
-  test(`find the exact ${label} without putting it in the URL`, async ({ page }) => {
-    await signIn(page);
-    const field = page.getByRole("textbox", { name: label });
-    await test.step("a prefix returns no records", async () => {
+test("an inspector finds the same delivery by each exact filter", async ({ page }) => {
+  await signIn(page);
+  for (const [label, value] of [
+    ["Provider", "gmail"],
+    ["Operation", "send"],
+    ["Request ID", "dock-7"],
+    ["Idempotency key", "notice-7"],
+  ] as const) {
+    await test.step(`only the full ${label} finds the mail capture`, async () => {
+      const field = page.getByRole("textbox", { name: label });
       await field.fill(value.slice(0, -1));
       await field.press("Enter");
       await expect(page.getByText("No matching captures")).toBeVisible();
-    });
-    await test.step("an exact match returns only the mail capture", async () => {
       await field.fill(value);
       const loaded = listing(page);
       await page.getByRole("button", { name: "Find captures" }).click();
@@ -121,8 +119,8 @@ for (const [label, value] of [
       await expect(page.getByRole("status")).toContainText("Captures found · 2");
       await expect(field).toHaveValue("");
     });
-  });
-}
+  }
+});
 
 test("only same-origin private POST requests can inspect the sample", async ({ page, baseURL }) => {
   const headers = { origin: String(baseURL) };
