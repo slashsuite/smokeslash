@@ -7,6 +7,7 @@ const filters = z.partialRecord(
   z.string().max(256),
 );
 const index = z.int().nonnegative();
+const markerLimit = 100;
 const revision = z.uuid();
 const query = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list"), filters, version: revision.optional() }),
@@ -24,7 +25,7 @@ const record = z.strictObject({
   outcome: z.enum(["accepted", "duplicate", "refused", "timeout"]),
   recipients: index,
   attachments: index,
-  markers: z.array(index).max(100),
+  markers: z.array(index).max(markerLimit),
 });
 export const listing = z.strictObject({
   workspace: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,63}$/),
@@ -39,11 +40,11 @@ export type Listing = z.infer<typeof listing>;
 function markers(message?: Message) {
   const found = new Set<number>();
   function scan(value: string) {
-    if (found.size === 100) return;
     for (const match of value.matchAll(/\[link:(0|[1-9]\d{0,15})\]/g)) {
       const n = Number(match[1]);
       if (Number.isSafeInteger(n)) found.add(n);
-      if (found.size === 100) return;
+      // Engine indices start at zero. Earlier literal markers can have any index.
+      if (found.size > markerLimit) found.delete(Math.max(...found));
     }
   }
   if (!message) return [];

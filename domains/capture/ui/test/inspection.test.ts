@@ -33,7 +33,7 @@ const provider: Provider = {
   }),
 };
 
-async function setup() {
+async function setup(sourceProvider = provider) {
   const spaces = new MemoryStore();
   const at = Date.now();
   let now = at;
@@ -64,7 +64,7 @@ async function setup() {
   const api = captureService({
     workspaces,
     store,
-    providers: [provider],
+    providers: [sourceProvider],
     issuers: ["sender"],
     inspectors: ["inspect"],
     revealers: ["reveal"],
@@ -153,6 +153,22 @@ test("only bounded metadata and placeholders leave the server", async () => {
   expect(JSON.stringify(response)).not.toMatch(/secret|www|private|invalid|:\/\//);
   expect(await inspect(host, reveal)).toEqual({ status: 200, data: { value: link } });
   expect(await inspect(host, { ...reveal, index: 55 })).toEqual({ status: 403 });
+});
+
+test("higher literal markers cannot displace a genuine first link", async () => {
+  const literals = Array.from({ length: 100 }, (_, i) => `[link:${i + 1}]`).join(" ");
+  const { login } = await setup({
+    ...provider,
+    handle: () => ({
+      accepted: true,
+      response: { status: 200, body: null },
+      message: { recipients: [literals], content: link, attachments: [] },
+    }),
+  });
+  const { host, reveal } = login("both");
+  const { records } = listing.parse((await inspect(host, list)).data);
+  expect(records[0]?.markers).toEqual(Array.from({ length: 100 }, (_, i) => i));
+  expect(await inspect(host, reveal)).toEqual({ status: 200, data: { value: link } });
 });
 
 test("a session cannot choose its scope, authority, filter names or link index type", async () => {
