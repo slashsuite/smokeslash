@@ -155,6 +155,18 @@ test("only bounded metadata and placeholders leave the server", async () => {
   expect(await inspect(host, { ...reveal, index: 55 })).toEqual({ status: 403 });
 });
 
+test.each([
+  { provider: "mai" },
+  { operation: "sen" },
+  { requestId: "source-secre" },
+  { idempotencyKey: "key-secre" },
+])("a filter prefix cannot match a capture: %o", async (filters) => {
+  const { login } = await setup();
+  const { host } = login("reader");
+  const response = await inspect(host, { action: "list", filters });
+  expect(response).toMatchObject({ status: 200, data: { records: [] } });
+});
+
 test("higher literal markers cannot displace a genuine first link", async () => {
   const literals = Array.from({ length: 100 }, (_, i) => `[link:${i + 1}]`).join(" ");
   const { login } = await setup({

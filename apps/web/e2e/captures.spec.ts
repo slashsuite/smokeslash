@@ -95,30 +95,33 @@ test("an inspector traces a delivery and reads one original at a time", async ({
   });
 });
 
-test("an inspector finds the same delivery by each exact filter", async ({ page }) => {
+test("an inspector finds deliveries by each exact filter", async ({ page }) => {
   await signIn(page);
-  async function find(label: string, value: string) {
-    await test.step(`only the full ${label} finds the mail capture`, async () => {
+  const provider = page.getByRole("textbox", { name: "Provider" });
+  await provider.fill("gmai");
+  await provider.press("Enter");
+  await expect(page.getByText("No matching captures")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByRole("status")).toContainText("Captures found · 2");
+  await expect(provider).toHaveValue("");
+
+  async function find(label: string, value: string, result: RegExp) {
+    await test.step(`find by ${label}`, async () => {
       const field = page.getByRole("textbox", { name: label });
-      await field.fill(value.slice(0, -1));
-      await field.press("Enter");
-      await expect(page.getByText("No matching captures")).toBeVisible();
       await field.fill(value);
       const loaded = listing(page);
       await page.getByRole("button", { name: "Find captures" }).click();
       expect(await (await loaded).text()).not.toMatch(hidden);
       await expect(page.getByRole("status")).toContainText("Captures found · 1");
-      await expect(row(page)).toBeVisible();
-      await expect(page).toHaveURL(/\/captures$/);
-      await page.getByRole("button", { name: "Clear filters" }).click();
-      await expect(page.getByRole("status")).toContainText("Captures found · 2");
-      await expect(field).toHaveValue("");
+      await expect(page.getByRole("button", { name: result })).toBeVisible();
+      await field.clear();
     });
   }
-  await find("Provider", "gmail");
-  await find("Operation", "send");
-  await find("Request ID", "dock-7");
-  await find("Idempotency key", "notice-7");
+  await find("Provider", "gmail", /gmail · send/);
+  await find("Operation", "create", /calendar · create/);
+  await find("Request ID", "dock-7", /gmail · send/);
+  await find("Idempotency key", "event-8", /calendar · create/);
+  await expect(page).toHaveURL(/\/captures$/);
 });
 
 test("only same-origin private POST requests can inspect the sample", async ({ page, baseURL }) => {
