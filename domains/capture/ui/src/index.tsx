@@ -37,11 +37,29 @@ async function read(post: Post, search: Search): Promise<View> {
   return { data, until, search: { ...search, version: data.version } };
 }
 
+function useRefresh(
+  view: View,
+  pending: boolean,
+  clear: (next: View) => void,
+  load: (search: Search, quietly: boolean) => Promise<void>,
+) {
+  useEffect(() => {
+    if (typeof view === "string") return undefined;
+    const expiry = setTimeout(() => clear("expired"), Math.max(0, view.until - Date.now()));
+    const poll = pending ? undefined : setTimeout(() => void load(view.search, true), 5000);
+    return () => {
+      clearTimeout(expiry);
+      clearTimeout(poll);
+    };
+  }, [view, clear, load, pending]);
+}
+
 function useViewer(post: Post) {
   const [view, setView] = useState<View>("loading");
   const [pending, setPending] = useState(false);
   const [selected, select] = useState<string>();
   const generation = useRef(0);
+  const changing = useRef(false);
   const channel = useRef<BroadcastChannel | null>(null);
   const clear = useCallback((next: View) => {
     generation.current++;
@@ -72,7 +90,7 @@ function useViewer(post: Post) {
     channel.current = events;
     function reset() {
       clear("loading");
-      if (!document.hidden) void load();
+      if (!document.hidden && !changing.current) void load();
     }
     function hide() {
       clear("loading");
@@ -84,6 +102,8 @@ function useViewer(post: Post) {
     window.addEventListener("pageshow", reset);
     function cancel() {
       generation.current++;
+      channel.current = null;
+      changing.current = false;
     }
     reset();
     return () => {
@@ -96,22 +116,18 @@ function useViewer(post: Post) {
     };
   }, [clear, load]);
 
-  useEffect(() => {
-    if (typeof view === "string") return undefined;
-    const expiry = setTimeout(() => clear("expired"), Math.max(0, view.until - Date.now()));
-    const poll = pending ? undefined : setTimeout(() => void load(view.search, true), 5000);
-    return () => {
-      clearTimeout(expiry);
-      clearTimeout(poll);
-    };
-  }, [view, clear, load, pending]);
+  useRefresh(view, pending, clear, load);
 
   async function session(action: "login" | "logout") {
+    const events = channel.current;
+    if (!events || changing.current) return;
+    changing.current = true;
     clear("loading");
-    const request = generation.current;
     const result = await post({ action }).catch(() => undefined);
+    if (events !== channel.current) return;
+    changing.current = false;
     channel.current?.postMessage("refresh");
-    if (request !== generation.current) return;
+    if (document.hidden) return;
     if (result?.ok) await load();
     else clear(failure(result?.status ?? 500));
   }

@@ -32,7 +32,6 @@ tasks:
     # A task's own `inputs` replace the default project glob, so `**/*` is listed again.
     inputs:
       - "**/*"
-      # The project glob covers the Vite host and fixtures. The route also consumes the viewer.
       - "/domains/capture/ui/src/**/*"
       - "$CI"
   check-worker:

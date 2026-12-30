@@ -35,7 +35,8 @@ const provider: Provider = {
 
 async function setup() {
   const spaces = new MemoryStore();
-  let now = Date.now();
+  const at = Date.now();
+  let now = at;
   const store = new MemoryCaptureStore(spaces, () => now);
   const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, [
     "sign",
@@ -67,6 +68,7 @@ async function setup() {
     issuers: ["sender"],
     inspectors: ["inspect"],
     revealers: ["reveal"],
+    now: () => now,
     retentionMs: 60000,
   });
   async function seed(operation: string) {
@@ -117,6 +119,7 @@ async function setup() {
   return {
     login,
     lookup,
+    at,
     id,
     seed,
     roles,
@@ -128,7 +131,7 @@ async function setup() {
 }
 
 test("only bounded metadata and placeholders leave the server", async () => {
-  const { login, id, seed } = await setup();
+  const { login, id, seed, at } = await setup();
   const { host, reveal } = login("both");
   const unsafe = await seed("www.example.invalid");
   const response = await inspect(host, list);
@@ -139,7 +142,7 @@ test("only bounded metadata and placeholders leave the server", async () => {
       id,
       ...route,
       attempt: 1,
-      at: records[0]?.at,
+      at,
       outcome: "accepted",
       recipients: 1,
       attachments: 1,
@@ -214,4 +217,13 @@ test("membership lost while the service returns a link suppresses the original",
     return value;
   };
   expect(await inspect(host, reveal)).toEqual({ status: 403 });
+});
+
+test("an unavailable list returns a generic error without provider details", async () => {
+  const { login } = await setup();
+  const { host } = login("both");
+  host.api.list = async () => {
+    throw new Error("offline " + link);
+  };
+  expect(await inspect(host, list)).toEqual({ status: 500 });
 });

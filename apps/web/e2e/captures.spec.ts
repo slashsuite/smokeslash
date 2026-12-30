@@ -239,3 +239,21 @@ test("a delayed search cannot overwrite a replacement session", async ({ page, c
   await expect(field).toHaveValue("");
   await expect(page.getByRole("button", { name: /calendar · create/ })).toBeVisible();
 });
+
+test("returning to the page during sign-in still loads the new session", async ({ page }) => {
+  await open(page);
+  const held = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  await page.route("**/__captures", async (route) => {
+    if (route.request().postData()?.includes('"login"')) {
+      held.resolve();
+      await resume.promise;
+    }
+    return route.continue();
+  });
+  await start(page).click();
+  await held.promise;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  resume.resolve();
+  await expect(row(page)).toBeVisible();
+});

@@ -2,13 +2,10 @@ import type { Capture, CaptureService, Message } from "@slashsuite/smokeslash-ca
 import type { Context } from "@slashsuite/smokeslash-workspaces";
 import { z } from "zod";
 
-const text = z.string().max(256);
-const filters = z.strictObject({
-  provider: text.optional(),
-  operation: text.optional(),
-  requestId: text.optional(),
-  idempotencyKey: text.optional(),
-});
+const filters = z.partialRecord(
+  z.enum(["provider", "operation", "requestId", "idempotencyKey"]),
+  z.string().max(256),
+);
 const index = z.int().nonnegative();
 const revision = z.uuid();
 const query = z.discriminatedUnion("action", [
@@ -92,6 +89,22 @@ type Host = {
   resolve: () => Promise<Session | undefined>;
 };
 
+// The engines throw plain errors. Only known refusals change the public error category.
+const refusals = new Set([
+  "access denied",
+  "missing link",
+  "membership required",
+  "ended session",
+  "stale session",
+  "generation changed",
+  "roles changed",
+  "inactive workspace",
+]);
+
+function errorStatus(error: unknown) {
+  return error instanceof Error && refusals.has(error.message) ? 403 : 500;
+}
+
 export async function inspect(host: Host, input: unknown) {
   const parsed = query.safeParse(input);
   if (!parsed.success) return { status: 400 };
@@ -105,10 +118,7 @@ export async function inspect(host: Host, input: unknown) {
     const until = Math.min(expiresAt, context.expires);
     if (until <= Date.now()) return { status: 410 };
     if (request.action === "list") {
-      const rows = await host.api.list(
-        context,
-        Object.fromEntries(Object.entries(request.filters)),
-      );
+      const rows = await host.api.list(context, request.filters);
       const records = rows.map(project);
       await check(context);
       const remainingMs =
@@ -117,8 +127,8 @@ export async function inspect(host: Host, input: unknown) {
       return { status: 200, data: listing.parse({ workspace, version, remainingMs, records }) };
     }
     return await reveal(host.api, session, request);
-  } catch {
-    return { status: 403 };
+  } catch (error) {
+    return { status: errorStatus(error) };
   }
 }
 
