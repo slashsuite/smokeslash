@@ -8,8 +8,6 @@ import { installCaptureTable, postgresCaptureStore } from "../src/index.ts";
 
 const url = process.env.SMOKESLASH_TEST_DATABASE_URL;
 if (!url) throw new Error("SMOKESLASH_TEST_DATABASE_URL is required");
-// Each suite owns a database. Reserve just one connection for its DDL and
-// two for concurrent owner operations and lock observation.
 const root = new SQL(url, { max: 1 });
 const name = "capture_" + crypto.randomUUID().replaceAll("-", "");
 export const app = name + "_app",

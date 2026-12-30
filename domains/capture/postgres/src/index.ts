@@ -1,4 +1,4 @@
-import { types } from "node:util";
+import { isDeepStrictEqual, types } from "node:util";
 import type { CaptureStore, Entry, Target } from "@slashsuite/smokeslash-capture";
 import type { Context } from "@slashsuite/smokeslash-workspaces";
 import type { postgresRuntime } from "@slashsuite/smokeslash-workspaces-postgres";
@@ -77,7 +77,12 @@ function encode(entry: Entry) {
   try {
     checkJson(entry, new Set());
     if (!Number.isSafeInteger(entry.expiresAt)) throw new Error("invalid expiry");
-    return JSON.stringify(entry);
+    // A Map or Set can masquerade as a plain object by shedding its prototype.
+    // Structured cloning preserves those internal types independently of the prototype.
+    const payload = JSON.stringify(entry);
+    if (!isDeepStrictEqual(structuredClone(entry), JSON.parse(payload)))
+      throw new Error("lossy conversion");
+    return payload;
   } catch {
     throw new Error("capture requires lossless JSON and integer expiry");
   }

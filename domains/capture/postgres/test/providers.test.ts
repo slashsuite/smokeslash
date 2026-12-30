@@ -186,6 +186,8 @@ test("keeps JSON values intact and rejects unsupported data without a partial ap
     1n,
     new Date(),
     new Map(),
+    Object.setPrototypeOf(new Map([["key", 1]]), null),
+    Object.setPrototypeOf(new Set(["value"]), Object.prototype),
     () => 1,
     Symbol(),
     [undefined],
