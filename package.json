@@ -45,6 +45,9 @@
     "vitest": "catalog:",
     "zod": "4.6.6"
   },
+  "overrides": {
+    "minimatch": "11.0.28"
+  },
   "trustedDependencies": [
     "@moonrepo/cli"
   ]
