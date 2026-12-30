@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CapturesRouteImport } from './routes/captures'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as ApiGreetingsRouteImport } from './routes/api.greetings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CapturesRoute = CapturesRouteImport.update({
+  id: '/captures',
+  path: '/captures',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkspacesRoute = WorkspacesRouteImport.update({
@@ -31,30 +37,34 @@ const ApiGreetingsRoute = ApiGreetingsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/captures': typeof CapturesRoute
   '/workspaces': typeof WorkspacesRoute
   '/api/greetings': typeof ApiGreetingsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/captures': typeof CapturesRoute
   '/workspaces': typeof WorkspacesRoute
   '/api/greetings': typeof ApiGreetingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/captures': typeof CapturesRoute
   '/workspaces': typeof WorkspacesRoute
   '/api/greetings': typeof ApiGreetingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/workspaces' | '/api/greetings'
+  fullPaths: '/' | '/captures' | '/workspaces' | '/api/greetings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/workspaces' | '/api/greetings'
-  id: '__root__' | '/' | '/workspaces' | '/api/greetings'
+  to: '/' | '/captures' | '/workspaces' | '/api/greetings'
+  id: '__root__' | '/' | '/captures' | '/workspaces' | '/api/greetings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CapturesRoute: typeof CapturesRoute
   WorkspacesRoute: typeof WorkspacesRoute
   ApiGreetingsRoute: typeof ApiGreetingsRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/captures': {
+      id: '/captures'
+      path: '/captures'
+      fullPath: '/captures'
+      preLoaderRoute: typeof CapturesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspaces': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CapturesRoute: CapturesRoute,
   WorkspacesRoute: WorkspacesRoute,
   ApiGreetingsRoute: ApiGreetingsRoute,
 }

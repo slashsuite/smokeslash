@@ -13,6 +13,7 @@
     "cf-typegen": "cf workers types --output worker-configuration.d.ts"
   },
   "dependencies": {
+    "@slashsuite/smokeslash-capture-ui": "workspace:*",
     "@slashsuite/smokeslash-greetings-api": "workspace:*",
     "@slashsuite/smokeslash-greetings-ui": "workspace:*",
     "@slashsuite/smokeslash-workspaces-ui": "workspace:*",
@@ -31,6 +32,7 @@
     "@playwright/test": "1.66.1",
     "@slashsuite/pixelslash": "^0.11.1",
     "@slashsuite/pixelslash-playwright": "^0.1.0",
+    "@slashsuite/smokeslash-capture": "workspace:*",
     "@slashsuite/smokeslash-workspaces": "workspace:*",
     "@tanstack/router-cli": "^1.168.4",
     "@types/node": "^26.6.12",
