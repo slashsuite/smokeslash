@@ -13,6 +13,7 @@ for dependency rules and the [monorepo skill](.claude/skills/monorepo/SKILL.md) 
 | --- | --- |
 | [`domains/capture/api`](domains/capture/api/README.md) | Offline Gmail, Calendar and WhatsApp providers and HTTP fake |
 | [`domains/capture/engine`](domains/capture/engine/README.md) | Signed non-live request capture |
+| [`domains/capture/ui`](domains/capture/ui/README.md) | Private capture viewer and local walkthrough |
 | `domains/workspaces/engine` | Verified execution context |
 | [`domains/workspaces/postgres`](domains/workspaces/postgres/README.md) | PostgreSQL workspace isolation |
 | `domains/workspaces/ui` | Read-only React environment status |

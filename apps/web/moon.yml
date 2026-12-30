@@ -32,6 +32,7 @@ tasks:
     # A task's own `inputs` replace the default project glob, so `**/*` is listed again.
     inputs:
       - "**/*"
+      - "/domains/capture/ui/src/**/*"
       - "$CI"
   check-worker:
     script: "bun ../../scripts/assert-worker.ts && bunx cf deploy --dry-run --prebuilt"
