@@ -116,6 +116,24 @@
         "vitest": "catalog:",
       },
     },
+    "domains/capture/ui": {
+      "name": "@slashsuite/smokeslash-capture-ui",
+      "version": "0.0.0",
+      "dependencies": {
+        "@slashsuite/smokeslash-capture": "workspace:*",
+        "@slashsuite/smokeslash-workspaces": "workspace:*",
+        "@slashsuite/ui-react": "^0.19.3",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "zod": "4.6.6",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "@types/react": "^19.3.4",
+        "@types/react-dom": "^19.3.0",
+        "vitest": "catalog:",
+      },
+    },
     "domains/greetings/api": {
       "name": "@slashsuite/smokeslash-greetings-api",
       "version": "0.0.0",
@@ -822,6 +840,8 @@
     "@slashsuite/smokeslash-capture-api": ["@slashsuite/smokeslash-capture-api@workspace:domains/capture/api"],
 
     "@slashsuite/smokeslash-capture-postgres": ["@slashsuite/smokeslash-capture-postgres@workspace:domains/capture/postgres"],
+
+    "@slashsuite/smokeslash-capture-ui": ["@slashsuite/smokeslash-capture-ui@workspace:domains/capture/ui"],
 
     "@slashsuite/smokeslash-greetings": ["@slashsuite/smokeslash-greetings@workspace:domains/greetings/engine"],
 

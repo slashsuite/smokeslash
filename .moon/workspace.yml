@@ -10,6 +10,7 @@ projects:
   capture-api: "domains/capture/api"
   capture-engine: "domains/capture/engine"
   capture-postgres: "domains/capture/postgres"
+  capture-ui: "domains/capture/ui"
   workspace-example: "apps/workspace-example"
   workspaces-engine: "domains/workspaces/engine"
   workspaces-postgres: "domains/workspaces/postgres"
