@@ -1,6 +1,6 @@
 # SmokeSlash for Bun
 
-Install with `bun add @slashsuite/smokeslash`. Use Bun 1.4.5 (tested) and ESM imports.
+Install with `bun add @slashsuite/smokeslash`. Use Bun 1.5.0 (tested) and ESM imports.
 The CLI, verification, workspaces and capture modules need no optional peers.
 
 ```sh
