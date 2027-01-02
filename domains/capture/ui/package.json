@@ -11,10 +11,10 @@
   "dependencies": {
     "@slashsuite/smokeslash-capture": "workspace:*",
     "@slashsuite/smokeslash-workspaces": "workspace:*",
-    "@slashsuite/ui-react": "^0.19.3",
+    "@slashsuite/ui-react": "^0.19.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zod": "4.6.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

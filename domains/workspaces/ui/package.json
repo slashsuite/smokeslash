@@ -8,7 +8,7 @@
     ".": "./src/index.tsx"
   },
   "dependencies": {
-    "@slashsuite/ui-react": "^0.19.3",
+    "@slashsuite/ui-react": "^0.19.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

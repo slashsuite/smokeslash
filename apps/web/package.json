@@ -18,7 +18,7 @@
     "@slashsuite/smokeslash-greetings-ui": "workspace:*",
     "@slashsuite/smokeslash-workspaces-ui": "workspace:*",
     "@slashsuite/themes": "^0.8.0",
-    "@slashsuite/ui-react": "^0.19.3",
+    "@slashsuite/ui-react": "^0.19.4",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
